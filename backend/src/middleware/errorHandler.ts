@@ -1,0 +1,61 @@
+import type { Request, Response, NextFunction } from 'express';
+import { ZodError } from 'zod';
+import { AppError, mapMysqlError } from '../utils/errors.js';
+
+export function notFoundHandler(req: Request, res: Response): void {
+  res.status(404).json({
+    error: {
+      code: 'NOT_FOUND',
+      message: `Route ${req.method} ${req.originalUrl} not found.`,
+    },
+  });
+}
+
+export function errorHandler(
+  err: unknown,
+  _req: Request,
+  res: Response,
+  _next: NextFunction,
+): void {
+  if (err instanceof ZodError) {
+    res.status(400).json({
+      error: {
+        code: 'VALIDATION_ERROR',
+        message: 'Invalid request payload or query parameters.',
+        details: err.flatten(),
+      },
+    });
+    return;
+  }
+
+  if (err instanceof AppError) {
+    res.status(err.statusCode).json({
+      error: {
+        code: err.code,
+        message: err.message,
+        ...(err.details !== undefined ? { details: err.details } : {}),
+      },
+    });
+    return;
+  }
+
+  const mappedMysql = mapMysqlError(err);
+  if (mappedMysql) {
+    res.status(mappedMysql.statusCode).json({
+      error: {
+        code: mappedMysql.code,
+        message: mappedMysql.message,
+        ...(mappedMysql.details !== undefined ? { details: mappedMysql.details } : {}),
+      },
+    });
+    return;
+  }
+
+  console.error('Unhandled error:', err);
+  res.status(500).json({
+    error: {
+      code: 'INTERNAL_SERVER_ERROR',
+      message: 'An unexpected server error occurred.',
+    },
+  });
+}
