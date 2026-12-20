@@ -1,0 +1,383 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-20T14:18:00Z",
+  "title": "Design System: Nusantara Cargo",
+  "extensions": {
+    "colorMeta": {
+      "archipelago-indigo": {
+        "role": "primary",
+        "displayName": "Archipelago Indigo",
+        "canonical": "#183153",
+        "tonalRamp": ["#0b1728", "#10233c", "#183153", "#264774", "#3d6394", "#6b8db8", "#a9c0dc", "#e8eff7"]
+      },
+      "deep-hull-indigo": {
+        "role": "primary",
+        "displayName": "Deep Hull Indigo",
+        "canonical": "#10233c",
+        "tonalRamp": ["#081220", "#10233c", "#183357", "#274a77", "#416898", "#6d8fb8", "#a9bfd9", "#e9eff6"]
+      },
+      "pos-terracotta": {
+        "role": "primary",
+        "displayName": "Pos Terracotta",
+        "canonical": "#c44d29",
+        "tonalRamp": ["#3b160b", "#662613", "#94371c", "#c44d29", "#d96e4b", "#e99679", "#f5c2b0", "#fcf0eb"]
+      },
+      "kiln-terracotta": {
+        "role": "primary",
+        "displayName": "Kiln Terracotta",
+        "canonical": "#a93f1f",
+        "tonalRamp": ["#36140a", "#5c2110", "#853118", "#a93f1f", "#c9613f", "#df8c70", "#f1bcab", "#fbf0ec"]
+      },
+      "terracotta-wash": {
+        "role": "primary",
+        "displayName": "Terracotta Wash",
+        "canonical": "#fef6f3",
+        "tonalRamp": ["#3c2118", "#61392b", "#8a5746", "#b27d6b", "#d1a595", "#e8cac0", "#f6e4dd", "#fef6f3"]
+      },
+      "java-sea-teal": {
+        "role": "secondary",
+        "displayName": "Java Sea Teal",
+        "canonical": "#0e7490",
+        "tonalRamp": ["#072c38", "#0b4658", "#0e7490", "#1b92b2", "#40aecb", "#77c9de", "#b4dce7", "#ecf7fa"]
+      },
+      "java-sea-tint": {
+        "role": "secondary",
+        "displayName": "Java Sea Tint",
+        "canonical": "#ecf7fa",
+        "tonalRamp": ["#172d33", "#294b54", "#426f7a", "#65939f", "#8eb7c2", "#b7d5dd", "#d6eaf0", "#ecf7fa"]
+      },
+      "highland-pine": {
+        "role": "secondary",
+        "displayName": "Highland Pine",
+        "canonical": "#1f7a4c",
+        "tonalRamp": ["#0c2f1d", "#144d30", "#1f7a4c", "#2d9a63", "#50b681", "#81cfa5", "#b7dec7", "#edf8f2"]
+      },
+      "highland-pine-tint": {
+        "role": "secondary",
+        "displayName": "Highland Pine Tint",
+        "canonical": "#edf8f2",
+        "tonalRamp": ["#182f23", "#2b4f3d", "#45745c", "#699880", "#92baa5", "#bad7c8", "#d8ebe1", "#edf8f2"]
+      },
+      "amber-ochre": {
+        "role": "secondary",
+        "displayName": "Amber Ochre",
+        "canonical": "#925c08",
+        "tonalRamp": ["#331f03", "#573605", "#7a4d07", "#925c08", "#bc7d1a", "#d9a34a", "#ebd3a3", "#fdf6e7"]
+      },
+      "amber-ochre-tint": {
+        "role": "secondary",
+        "displayName": "Amber Ochre Tint",
+        "canonical": "#fdf6e7",
+        "tonalRamp": ["#362c18", "#574829", "#7d6a42", "#a38f65", "#c5b48e", "#dfd2b4", "#f0e7d1", "#fdf6e7"]
+      },
+      "runway-gold": {
+        "role": "secondary",
+        "displayName": "Runway Gold",
+        "canonical": "#c88a1b",
+        "tonalRamp": ["#382506", "#5e3f0b", "#8a5d11", "#b57b17", "#c88a1b", "#dfab4c", "#efd08f", "#fcf3df"]
+      },
+      "strait-violet": {
+        "role": "secondary",
+        "displayName": "Strait Violet",
+        "canonical": "#6d28d9",
+        "tonalRamp": ["#240c4a", "#3d157d", "#5720b0", "#6d28d9", "#8c52e8", "#af83f2", "#d7c3fa", "#f5f0fd"]
+      },
+      "strait-violet-tint": {
+        "role": "secondary",
+        "displayName": "Strait Violet Tint",
+        "canonical": "#f5f0fd",
+        "tonalRamp": ["#271e36", "#423359", "#624e82", "#8672a8", "#ab9bc7", "#ccC1df", "#e3dcf0", "#f5f0fd"]
+      },
+      "overweight-crimson": {
+        "role": "secondary",
+        "displayName": "Overweight Crimson",
+        "canonical": "#b32d14",
+        "tonalRamp": ["#380e06", "#61180a", "#8c2310", "#b32d14", "#d15037", "#e37e6a", "#e6b3a5", "#fdf1ed"]
+      },
+      "overweight-tint": {
+        "role": "secondary",
+        "displayName": "Overweight Tint",
+        "canonical": "#fdf1ed",
+        "tonalRamp": ["#3b1f18", "#61362b", "#8a5346", "#b2786a", "#d1a094", "#e7c5bc", "#f4ded8", "#fdf1ed"]
+      },
+      "sea-salt-ground": {
+        "role": "neutral",
+        "displayName": "Sea-Salt Ground",
+        "canonical": "#f8f6f1",
+        "tonalRamp": ["#292723", "#47433c", "#6b665c", "#918b7f", "#b6b0a4", "#d6d1c6", "#ebe7de", "#f8f6f1"]
+      },
+      "manifest-white": {
+        "role": "neutral",
+        "displayName": "Manifest White",
+        "canonical": "#ffffff",
+        "tonalRamp": ["#262626", "#454545", "#696969", "#8f8f8f", "#b3b3b3", "#d4d4d4", "#ededed", "#ffffff"]
+      },
+      "card-trough": {
+        "role": "neutral",
+        "displayName": "Card Trough",
+        "canonical": "#faf9f6",
+        "tonalRamp": ["#292825", "#474540", "#6b6861", "#918e86", "#b6b3ab", "#d6d4cd", "#ecebe6", "#faf9f6"]
+      },
+      "kraft-sand": {
+        "role": "neutral",
+        "displayName": "Kraft Sand",
+        "canonical": "#f1ede4",
+        "tonalRamp": ["#2b2821", "#4a4439", "#6e6657", "#948b7a", "#b8af9e", "#d5cebe", "#e5dfd2", "#f1ede4"]
+      },
+      "studio-floor": {
+        "role": "neutral",
+        "displayName": "Studio Floor",
+        "canonical": "#f3f0e8",
+        "tonalRamp": ["#2b2923", "#4a463c", "#6e685b", "#948d7e", "#b8b1a3", "#d7d1c5", "#e7e2d7", "#f3f0e8"]
+      },
+      "map-ocean": {
+        "role": "neutral",
+        "displayName": "Map Ocean",
+        "canonical": "#dce8ee",
+        "tonalRamp": ["#1d292f", "#324650", "#4d6875", "#6e8c9b", "#93b0be", "#b8cdd8", "#dce8ee", "#eff5f8"]
+      },
+      "drafting-hairline": {
+        "role": "neutral",
+        "displayName": "Drafting Hairline",
+        "canonical": "#dcd5c7",
+        "tonalRamp": ["#2e2b24", "#4f493e", "#736b5c", "#988f7e", "#bbb3a3", "#dcd5c7", "#ebe6dc", "#f7f5f0"]
+      },
+      "warm-divider": {
+        "role": "neutral",
+        "displayName": "Warm Divider",
+        "canonical": "#ebe6da",
+        "tonalRamp": ["#2e2b24", "#4f4a3f", "#736c5e", "#989180", "#bcb5a5", "#d9d3c5", "#ebe6da", "#f7f5ef"]
+      },
+      "harbor-slate": {
+        "role": "neutral",
+        "displayName": "Harbor Slate",
+        "canonical": "#182534",
+        "tonalRamp": ["#0e1620", "#182534", "#283c52", "#3e5773", "#5c7794", "#849cb5", "#b6c7d9", "#eaf0f6"]
+      },
+      "channel-steel": {
+        "role": "neutral",
+        "displayName": "Channel Steel",
+        "canonical": "#4e5d6c",
+        "tonalRamp": ["#1a2026", "#2f3942", "#4e5d6c", "#687a8c", "#8698aa", "#a9b8c7", "#cfd9e3", "#eff3f7"]
+      },
+      "ledger-muted": {
+        "role": "neutral",
+        "displayName": "Ledger Muted",
+        "canonical": "#505e6c",
+        "tonalRamp": ["#1b2026", "#313a42", "#505e6c", "#6a7b8c", "#8899aa", "#aab8c6", "#d0dae3", "#eff3f7"]
+      },
+      "indigo-mist": {
+        "role": "neutral",
+        "displayName": "Indigo Mist",
+        "canonical": "#b7c7d9",
+        "tonalRamp": ["#1d252e", "#344252", "#50647a", "#70869e", "#93a8bf", "#b7c7d9", "#d6e1ec", "#eef3f8"]
+      }
+    },
+    "typographyMeta": {
+      "metric-primary": {
+        "displayName": "Primary Metric",
+        "purpose": "Headline estimated total freight cost in Rupiah inside the corridor summary strip."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Primary workspace and floating panel titles (Cek Rute & Tarif Kargo, 3D Cargo Load Visualizer)."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Navbar brand wordmark, drawer titles, and visualizer sidebar card headings."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Interactive selects, combobox inputs, desktop navigation tabs, primary CTA labels, and active corridor city names."
+      },
+      "body-compact": {
+        "displayName": "Body Compact",
+        "purpose": "Dense operational copy, carrier names, warehouse records, Incoterms and cold-chain tables, and status badges."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Form field labels, quick origin hub chips, segmented toggles, map legend, and 3D stage control hints."
+      },
+      "mono-metric": {
+        "displayName": "Mono Metric",
+        "purpose": "UN/LOCODE corridor stamps, route distances, lead times, weight inputs, carrier totals, and 3D payload/volume telemetry."
+      },
+      "mono-micro": {
+        "displayName": "Mono Micro",
+        "purpose": "Per-kilogram tariffs, route counts, container volume/tonnage readouts, and fixed-column carrier table headers."
+      }
+    },
+    "shadows": [
+      {
+        "name": "card-grounded",
+        "value": "0 8px 24px rgba(24, 49, 83, 0.08)",
+        "purpose": "Soft indigo-tinted lift separating the 3D Cargo Visualizer stage card from the sea-salt page ground."
+      },
+      {
+        "name": "map-control",
+        "value": "0 4px 16px rgba(24, 49, 83, 0.12)",
+        "purpose": "Leaflet bottom-right zoom control stack floating over OpenStreetMap tiles."
+      },
+      {
+        "name": "panel-floating",
+        "value": "0 12px 32px rgba(24, 49, 83, 0.16)",
+        "purpose": "Left floating Route Planner panel and open destination autocomplete listbox over the live map."
+      },
+      {
+        "name": "drawer-floating",
+        "value": "0 14px 36px rgba(24, 49, 83, 0.18)",
+        "purpose": "Right 21-table infrastructure slide-over drawer, Admin readiness popover, and active corridor map stamp."
+      },
+      {
+        "name": "map-tooltip",
+        "value": "0 8px 20px rgba(24, 49, 83, 0.25)",
+        "purpose": "High-contrast dark indigo Leaflet hub tooltip (nc-map-tooltip) and 3D hovered cargo tooltip."
+      }
+    ],
+    "motion": [
+      {
+        "name": "route-flow",
+        "value": "nc-dash-flow 1.8s linear infinite",
+        "purpose": "Directional dashed flow along active route corridor polylines (disabled under prefers-reduced-motion: reduce)."
+      },
+      {
+        "name": "map-fly-route",
+        "value": "0.75s ease-out",
+        "purpose": "Leaflet flyToBounds framing an active origin-to-destination corridor clear of the left floating route rail."
+      },
+      {
+        "name": "map-fly-point",
+        "value": "0.65s ease-out",
+        "purpose": "Leaflet flyTo single hub focus or archipelago reset overview."
+      },
+      {
+        "name": "camera-orbit-damping",
+        "value": "lerp 0.1 per frame",
+        "purpose": "Smooth spherical camera orbit, preset transition, and zoom damping in the 3D Cargo Visualizer."
+      },
+      {
+        "name": "control-transition",
+        "value": "150ms cubic-bezier(0.4, 0, 0.2, 1)",
+        "purpose": "State transitions on navigation tabs, primary/secondary buttons, chips, and table row hovers."
+      }
+    ],
+    "breakpoints": [
+      { "name": "sm", "value": "640px" },
+      { "name": "md", "value": "768px" },
+      { "name": "lg", "value": "1024px" },
+      { "name": "max-container", "value": "1440px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Top Indigo Navigation Bar",
+      "kind": "nav",
+      "refersTo": "navbar",
+      "description": "56px Archipelago Indigo header uniting the Route Map and 3D Cargo Visualizer workspaces with a 3px terracotta active indicator.",
+      "html": "<header class=\"ds-navbar\"><a class=\"ds-brand\" href=\"#\"><span class=\"ds-brand-mark\" aria-hidden=\"true\"><svg viewBox=\"0 0 24 24\" width=\"18\" height=\"18\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.1\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M3 7.5L12 3l9 4.5-9 4.5L3 7.5Z\"/><path d=\"M3 12l9 4.5 9-4.5\"/><path d=\"M3 16.5L12 21l9-4.5\"/></svg></span><span class=\"ds-brand-text\"><strong>Nusantara Cargo</strong><small>Pencarian Rute &amp; Simulasi Muatan Domestik</small></span></a><nav class=\"ds-nav-tabs\" aria-label=\"Navigasi utama\"><a class=\"ds-nav-tab ds-nav-tab--active\" href=\"#\">Peta Rute</a><a class=\"ds-nav-tab\" href=\"#\">3D Cargo Visualizer</a></nav><div class=\"ds-nav-meta\"><span class=\"ds-nav-badge\">21 Tabel 3NF</span><button class=\"ds-nav-admin\" type=\"button\">Admin</button></div></header>",
+      "css": ".ds-navbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; height: 56px; padding: 0 24px; background: #183153; border-bottom: 1px solid #10233c; color: #ffffff; font-family: 'Golos Text', ui-sans-serif, system-ui, sans-serif; } .ds-brand { display: inline-flex; align-items: center; gap: 10px; color: inherit; text-decoration: none; } .ds-brand-mark { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 6px; background: #c44d29; color: #ffffff; } .ds-brand-text { display: flex; flex-direction: column; line-height: 1.2; } .ds-brand-text strong { font-size: 15px; font-weight: 700; letter-spacing: -0.015em; } .ds-brand-text small { font-size: 11px; color: #9fb3c8; } .ds-nav-tabs { display: flex; align-items: center; height: 100%; gap: 8px; } .ds-nav-tab { position: relative; display: inline-flex; align-items: center; height: 100%; padding: 0 16px; font-size: 14px; font-weight: 500; color: #b7c7d9; text-decoration: none; transition: color 150ms ease; } .ds-nav-tab:hover { color: #ffffff; } .ds-nav-tab:focus-visible { outline: 2px solid #c44d29; outline-offset: -4px; } .ds-nav-tab--active { color: #ffffff; } .ds-nav-tab--active::after { content: ''; position: absolute; left: 8px; right: 8px; bottom: 0; height: 3px; border-radius: 9999px 9999px 0 0; background: #c44d29; } .ds-nav-meta { display: flex; align-items: center; gap: 8px; } .ds-nav-badge { padding: 4px 10px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.15); background: rgba(255,255,255,0.08); color: #d6e1ec; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 11px; } .ds-nav-admin { padding: 6px 10px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.2); background: rgba(255,255,255,0.1); color: #ffffff; font-size: 12px; font-weight: 500; cursor: pointer; transition: background 150ms ease; } .ds-nav-admin:hover { background: rgba(255,255,255,0.18); } .ds-nav-admin:active { background: rgba(255,255,255,0.24); } .ds-nav-admin:focus-visible { outline: 2px solid #c44d29; outline-offset: 2px; }"
+    },
+    {
+      "name": "Primary CTA Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Single Pos Terracotta primary action carrying the active route and weight into the 3D Cargo Visualizer.",
+      "html": "<button class=\"ds-btn-primary\" type=\"button\"><span class=\"ds-btn-primary-label\"><svg viewBox=\"0 0 24 24\" width=\"16\" height=\"16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z\"/><path d=\"m3.3 7 8.7 5 8.7-5\"/><path d=\"M12 22V12\"/></svg>Simulasi Muatan di 3D Cargo Visualizer</span><svg viewBox=\"0 0 24 24\" width=\"16\" height=\"16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M5 12h14\"/><path d=\"m12 5 7 7-7 7\"/></svg></button>",
+      "css": ".ds-btn-primary { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; max-width: 388px; padding: 10px 16px; border: none; border-radius: 8px; background: #c44d29; color: #ffffff; font-family: 'Golos Text', ui-sans-serif, system-ui, sans-serif; font-size: 14px; font-weight: 600; cursor: pointer; box-shadow: 0 1px 2px rgba(24, 49, 83, 0.12); transition: background 150ms cubic-bezier(0.4, 0, 0.2, 1); } .ds-btn-primary-label { display: inline-flex; align-items: center; gap: 8px; } .ds-btn-primary:hover { background: #a93f1f; } .ds-btn-primary:active { background: #93361a; } .ds-btn-primary:focus-visible { outline: 2px solid #c44d29; outline-offset: 2px; }"
+    },
+    {
+      "name": "Secondary Framed Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Sea-salt framed control for opening the 21-table infrastructure drawer or returning to the map workspace.",
+      "html": "<button class=\"ds-btn-secondary\" type=\"button\"><svg viewBox=\"0 0 24 24\" width=\"14\" height=\"14\" fill=\"none\" stroke=\"#0e7490\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"10\"/><path d=\"M12 16v-4\"/><path d=\"M12 8h.01\"/></svg>Lihat Detail Hub, Gudang &amp; Standar (21 Tabel)</button>",
+      "css": ".ds-btn-secondary { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 8px 12px; border: 1px solid #dcd5c7; border-radius: 8px; background: #f8f6f1; color: #183153; font-family: 'Golos Text', ui-sans-serif, system-ui, sans-serif; font-size: 12px; font-weight: 600; cursor: pointer; transition: background 150ms ease, border-color 150ms ease; } .ds-btn-secondary:hover { background: #ffffff; border-color: #183153; } .ds-btn-secondary:active { background: #f1ede4; } .ds-btn-secondary:focus-visible { outline: 2px solid #c44d29; outline-offset: 2px; }"
+    },
+    {
+      "name": "Destination Search Input",
+      "kind": "input",
+      "refersTo": "input-field",
+      "description": "Anchored drafting combobox for searching Indonesian destination cities with leading map pin and crisp terracotta focus state.",
+      "html": "<div class=\"ds-field\"><label class=\"ds-field-label\" for=\"ds-dest-demo\">Kota Tujuan</label><div class=\"ds-input-wrap\"><svg class=\"ds-input-icon\" viewBox=\"0 0 24 24\" width=\"16\" height=\"16\" fill=\"none\" stroke=\"#c44d29\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0\"/><circle cx=\"12\" cy=\"10\" r=\"3\"/></svg><input id=\"ds-dest-demo\" class=\"ds-input\" type=\"text\" value=\"Makassar\" placeholder=\"Cari kota tujuan (Makassar, Medan...)\" /></div></div>",
+      "css": ".ds-field { display: flex; flex-direction: column; gap: 4px; max-width: 388px; font-family: 'Golos Text', ui-sans-serif, system-ui, sans-serif; } .ds-field-label { font-size: 12px; font-weight: 600; color: #4e5d6c; } .ds-input-wrap { position: relative; display: flex; align-items: center; } .ds-input-icon { position: absolute; left: 12px; pointer-events: none; } .ds-input { width: 100%; padding: 8px 32px 8px 36px; border: 1px solid #dcd5c7; border-radius: 8px; background: #faf9f6; color: #182534; font-family: inherit; font-size: 14px; font-weight: 500; box-sizing: border-box; caret-color: #c44d29; transition: border-color 150ms ease, background 150ms ease; } .ds-input:hover { border-color: #b8afa0; } .ds-input:focus { outline: none; border-color: #c44d29; background: #ffffff; } .ds-input:focus-visible { outline: 2px solid #c44d29; outline-offset: 2px; }"
+    },
+    {
+      "name": "Quick Origin Hub Chip Group",
+      "kind": "chip",
+      "refersTo": "chip-origin",
+      "description": "4-column single-tap selector for the dataset origin hubs (Jakarta, Bandung, Surabaya, Malang).",
+      "html": "<div class=\"ds-chip-grid\" role=\"group\" aria-label=\"Pilih cepat 4 hub asal\"><button class=\"ds-chip ds-chip--active\" type=\"button\">Jakarta</button><button class=\"ds-chip\" type=\"button\">Bandung</button><button class=\"ds-chip\" type=\"button\">Surabaya</button><button class=\"ds-chip\" type=\"button\">Malang</button></div>",
+      "css": ".ds-chip-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; max-width: 388px; font-family: 'Golos Text', ui-sans-serif, system-ui, sans-serif; } .ds-chip { padding: 4px 8px; border: 1px solid #dcd5c7; border-radius: 6px; background: #f8f6f1; color: #183153; font-family: inherit; font-size: 11px; font-weight: 600; cursor: pointer; transition: border-color 150ms ease, background 150ms ease, color 150ms ease; } .ds-chip:hover { border-color: #c44d29; background: #ffffff; } .ds-chip:active { background: #f1ede4; } .ds-chip:focus-visible { outline: 2px solid #c44d29; outline-offset: 2px; } .ds-chip--active { border-color: #183153; background: #183153; color: #ffffff; } .ds-chip--active:hover { border-color: #183153; background: #183153; color: #ffffff; }"
+    },
+    {
+      "name": "Semantic Transport Mode Badges",
+      "kind": "chip",
+      "refersTo": "badge-mode-sea",
+      "description": "WCAG AA tinted mode badges mapping Sea, Land, Air, and Multimodal freight consistently across cards and ribbons.",
+      "html": "<div class=\"ds-mode-row\"><span class=\"ds-mode-badge ds-mode-badge--sea\">Laut / RoRo</span><span class=\"ds-mode-badge ds-mode-badge--land\">Darat</span><span class=\"ds-mode-badge ds-mode-badge--air\">Udara</span><span class=\"ds-mode-badge ds-mode-badge--multi\">Darat / Laut</span></div>",
+      "css": ".ds-mode-row { display: inline-flex; flex-wrap: wrap; gap: 6px; font-family: 'Golos Text', ui-sans-serif, system-ui, sans-serif; } .ds-mode-badge { display: inline-block; padding: 2px 6px; border-radius: 4px; font-size: 10px; font-weight: 600; line-height: 1.4; } .ds-mode-badge--sea { background: #ecf7fa; color: #0e7490; } .ds-mode-badge--land { background: #edf8f2; color: #1f7a4c; } .ds-mode-badge--air { background: #fdf6e7; color: #925c08; } .ds-mode-badge--multi { background: #f5f0fd; color: #6d28d9; }"
+    },
+    {
+      "name": "Corridor Stamp & Route Summary Card",
+      "kind": "card",
+      "refersTo": "corridor-stamp",
+      "description": "Signature Pos Nusantara postal dispatch header pairing UN/LOCODE stamp, distance, Rupiah estimate, and lead time.",
+      "html": "<div class=\"ds-corridor-card\"><div class=\"ds-corridor-top\"><div class=\"ds-corridor-title\"><span class=\"ds-stamp\"><span class=\"ds-stamp-origin\">IDJKT</span> &rarr; UPG</span><span class=\"ds-corridor-cities\">Jakarta &rarr; Makassar</span></div><span class=\"ds-corridor-km\">1.402 km</span></div><div class=\"ds-kpi-grid\"><div class=\"ds-kpi-cell\"><span class=\"ds-kpi-label\">Estimasi Biaya (150 kg)</span><strong class=\"ds-kpi-price\">Rp 750.000</strong></div><div class=\"ds-kpi-cell ds-kpi-cell--divided\"><span class=\"ds-kpi-label\">Estimasi Waktu</span><strong class=\"ds-kpi-time\">5–7 HARI</strong><span class=\"ds-kpi-carrier\">SPIL Nusantara</span></div></div></div>",
+      "css": ".ds-corridor-card { max-width: 420px; padding: 14px 16px; border: 1px solid #dcd5c7; border-radius: 12px; background: #ffffff; color: #182534; font-family: 'Golos Text', ui-sans-serif, system-ui, sans-serif; box-shadow: 0 12px 32px rgba(24, 49, 83, 0.16); } .ds-corridor-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; } .ds-corridor-title { display: flex; align-items: center; gap: 8px; } .ds-stamp { display: inline-flex; align-items: center; padding: 2px 8px; border: 1px solid #183153; border-radius: 4px; background: #f8f6f1; color: #183153; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px; font-weight: 700; } .ds-stamp-origin { color: #c44d29; } .ds-corridor-cities { font-size: 14px; font-weight: 700; color: #182534; } .ds-corridor-km { font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px; font-weight: 600; color: #4e5d6c; font-variant-numeric: tabular-nums; } .ds-kpi-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 12px; padding: 12px; border: 1px solid #ebe6da; border-radius: 8px; background: #f8f6f1; } .ds-kpi-cell--divided { padding-left: 12px; border-left: 1px solid #dcd5c7; } .ds-kpi-label { display: block; font-size: 11px; font-weight: 500; color: #505e6c; } .ds-kpi-price { display: block; margin-top: 2px; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 18px; font-weight: 700; color: #183153; font-variant-numeric: tabular-nums; } .ds-kpi-time { display: block; margin-top: 2px; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 14px; font-weight: 700; color: #182534; font-variant-numeric: tabular-nums; } .ds-kpi-carrier { display: block; margin-top: 2px; font-size: 11px; color: #4e5d6c; }"
+    },
+    {
+      "name": "Fixed-Column Carrier Comparison Table",
+      "kind": "custom",
+      "refersTo": "carrier-row",
+      "description": "Split-flap 4-column carrier schedule aligning carrier, mode badge, transit days, and tabular Rupiah total.",
+      "html": "<div class=\"ds-carrier-table\"><div class=\"ds-carrier-head\"><span>Carrier</span><span>Moda</span><span>Hari</span><span class=\"ds-text-right\">Total</span></div><button class=\"ds-carrier-row ds-carrier-row--selected\" type=\"button\"><div><div class=\"ds-carrier-name\">SPIL Nusantara</div><div class=\"ds-carrier-rate\">Rp 5.000/kg</div></div><span class=\"ds-pill ds-pill--sea\">Laut</span><span class=\"ds-carrier-days\">5–7 hr</span><span class=\"ds-carrier-total\">Rp 750.000</span></button><button class=\"ds-carrier-row\" type=\"button\"><div><div class=\"ds-carrier-name\">Garuda Cargo</div><div class=\"ds-carrier-rate\">Rp 18.500/kg</div></div><span class=\"ds-pill ds-pill--air\">Udara</span><span class=\"ds-carrier-days\">1–2 hr</span><span class=\"ds-carrier-total\">Rp 2.775.000</span></button></div>",
+      "css": ".ds-carrier-table { max-width: 388px; overflow: hidden; border: 1px solid #dcd5c7; border-radius: 8px; background: #ffffff; font-family: 'Golos Text', ui-sans-serif, system-ui, sans-serif; } .ds-carrier-head { display: grid; grid-template-columns: minmax(0, 1.25fr) 76px 68px 94px; align-items: center; gap: 6px; padding: 6px 12px; border-bottom: 1px solid #ebe6da; background: #f8f6f1; color: #505e6c; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; } .ds-text-right { text-align: right; } .ds-carrier-row { display: grid; grid-template-columns: minmax(0, 1.25fr) 76px 68px 94px; align-items: center; gap: 6px; width: 100%; padding: 10px 12px; border: none; border-bottom: 1px solid #ebe6da; background: #ffffff; color: #182534; text-align: left; cursor: pointer; font-family: inherit; transition: background 150ms ease; } .ds-carrier-row:last-child { border-bottom: none; } .ds-carrier-row:hover { background: #f8f6f1; } .ds-carrier-row:active { background: #f1ede4; } .ds-carrier-row:focus-visible { outline: 2px solid #c44d29; outline-offset: -2px; } .ds-carrier-row--selected { background: #fef6f3; box-shadow: inset 0 0 0 1px #c44d29; } .ds-carrier-row--selected:hover { background: #fef6f3; } .ds-carrier-name { font-size: 12px; font-weight: 700; color: #182534; } .ds-carrier-rate { font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 10px; color: #505e6c; font-variant-numeric: tabular-nums; } .ds-pill { display: inline-block; padding: 2px 6px; border-radius: 4px; text-align: center; font-size: 10px; font-weight: 600; } .ds-pill--sea { background: #ecf7fa; color: #0e7490; } .ds-pill--air { background: #fdf6e7; color: #925c08; } .ds-carrier-days { font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 11px; font-weight: 500; color: #182534; font-variant-numeric: tabular-nums; } .ds-carrier-total { text-align: right; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px; font-weight: 700; color: #183153; font-variant-numeric: tabular-nums; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "Pos Nusantara",
+    "overview": "Pos Nusantara (`seed:5e66525217b2b942`, Operate mode) treats domestic Indonesian freight planning like an official maritime postal ledger laid over a calm, sunlit nautical chart. A crisp deep-indigo navigation beam anchors the top edge of every screen while warm sea-salt paper surfaces, 1px drafting hairlines, terracotta route stamps (`IDJKT → UPG`), and fixed-column carrier schedules deliver high operational density without visual noise.\n\nThis visual world deliberately rejects two common logistics cliches: generic cool-gray SaaS admin dashboards packed with nested cards, and dark-mode 3D \"command centers\" that obscure geographic clarity with neon glows or decorative globes. On the main route workspace (`/`), an authentic 2D Leaflet + OpenStreetMap chart owns the full viewport and reveals complexity progressively only after origin and destination are chosen. Accurate 3D geometry is reserved exclusively for `/cargo-visualizer`, where a bright architectural studio stage renders ISO sea containers and contoured Air ULDs at physical meter scale.",
+    "keyCharacteristics": [
+      "Daylight maritime palette grounded on Sea-Salt Parchment (`#f8f6f1`), framed by Archipelago Indigo (`#183153`) and punctuated by Pos Terracotta (`#c44d29`).",
+      "Progressive disclosure from a single compact floating search card over full-bleed Indonesia cartography into a scrollable route ledger, weight calculator, and optional 21-table infrastructure drawer.",
+      "Split-flap fixed-column carrier comparison paired with tabular `JetBrains Mono` readouts for UN/LOCODEs, distances, lead times, Rupiah totals, and container payload metrics.",
+      "Seamless two-workspace continuity between the 2D Map Route Finder (`/`) and the bright 3D Cargo Load Visualizer (`/cargo-visualizer`) carrying active route, carrier, mode, and cargo weight context."
+    ],
+    "rules": [
+      {
+        "name": "The One-Accent Corridor Rule",
+        "body": "Reserve Pos Terracotta (`#c44d29`) strictly for the active shipment decision path—primary CTA, active tab underline, selected row ring, and active route/origin highlights—while Archipelago Indigo (`#183153`) owns structural chrome and secondary toggles. Audit test: no viewport should contain more than one solid terracotta primary CTA button at a time.",
+        "section": "colors"
+      },
+      {
+        "name": "The Semantic Mode Fidelity Rule",
+        "body": "Transport modes always carry their assigned color pair across map polylines, carrier comparison badges, and visualizer context ribbons: Sea `#0e7490`, Land `#1f7a4c`, Air `#925c08` (text/badges/routes; `#c88a1b` airport map pin only), and Multimodal `#6d28d9`. Never repurpose mode colors for unrelated decorative accents.",
+        "section": "colors"
+      },
+      {
+        "name": "The Tabular Ledger Rule",
+        "body": "Every numeric measurement—Rupiah estimates, per-kg tariffs, weights, distances, lead-time ranges, container dimensions, and percentage bars—must use `JetBrains Mono` with `font-variant-numeric: tabular-nums` so values stay vertically aligned as the user drags the weight slider or adjusts cargo quantities.",
+        "section": "typography"
+      },
+      {
+        "name": "The Centre-Rail Hairline Rule",
+        "body": "Inside floating panels and workspace cards, separate progressive sections with `1px` warm dividers (`#ebe6da` / `divide-y`) instead of nesting bordered cards inside bordered cards. Only the corridor KPI summary box and carrier comparison table frame receive an inner `1px` border.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do keep the 2D Leaflet + OpenStreetMap canvas full-bleed on `/` and reveal route telemetry, weight controls, and carrier options progressively only after origin and destination are filled.",
+      "Do format every Rupiah amount, per-kg tariff, distance (`km`), weight (`kg`), lead time, and container dimension in `JetBrains Mono` with `tabular-nums` so numbers never jitter during live slider or stepper interaction.",
+      "Do use the exact WCAG AA semantic mode pairs (`#0e7490` on `#ecf7fa`, `#1f7a4c` on `#edf8f2`, `#925c08` on `#fdf6e7`, `#6d28d9` on `#f5f0fd`) across badges, route polylines, and context ribbons.",
+      "Do separate sibling sections inside floating panels with `1px` Warm Dividers (`#ebe6da`) and reserve indigo-tinted shadows (`rgba(24, 49, 83, 0.08–0.25)`) strictly for floating overlays and the 3D stage frame.",
+      "Do honor `prefers-reduced-motion: reduce` by disabling the animated dashed route flow (`nc-animated-route`)."
+    ],
+    "donts": [
+      "Don't replace the main 2D interactive Indonesia map with a decorative 3D globe or dark-mode cyber-command canvas; reserve 3D WebGL strictly for accurate physical cargo simulation on `/cargo-visualizer`.",
+      "Don't stack multiple solid Pos Terracotta (`#c44d29`) buttons in the same view or use terracotta for inactive/neutral controls; keep structural controls in Archipelago Indigo (`#183153`) and Sea-Salt Ground (`#f8f6f1`).",
+      "Don't use Runway Gold (`#c88a1b`) for small badge text on light backgrounds; use Amber Ochre (`#925c08`) for text/badges and reserve `#c88a1b` strictly for airport map pin markers.",
+      "Don't nest bordered cards inside the floating route panel or add decorative uppercase eyebrows/kickers above panel headings.",
+      "Don't fabricate real-time traffic, per-km road tolls, or non-dataset SLA claims in UI labels; always show the transparent `tarif/kg × max(berat, min_weight)` formula and nearest origin hub mapping."
+    ]
+  }
+}

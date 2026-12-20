@@ -1,0 +1,12 @@
+/external
+node_modules/
+dist/
+.next/
+.env
+.env.local
+backend/.env
+frontend/.env.local
+*.log
+*.tsbuildinfo
+next-env.d.ts
+.DS_Store
