@@ -28,7 +28,7 @@ export default function Navbar({
   const isVisualizerActive = pathname.startsWith('/cargo-visualizer');
 
   return (
-    <header className="relative z-40 flex h-14 shrink-0 items-center justify-between gap-2 border-b border-[#10233c] bg-[#183153] px-3 text-white sm:px-6">
+    <header className="relative z-50 flex h-14 shrink-0 items-center justify-between gap-2 border-b border-[#10233c] bg-[#183153] px-3 text-white sm:px-6">
       {/* Brand mark */}
       <Link href="/" className="flex shrink-0 items-center gap-2 focus-visible:rounded-md sm:gap-2.5">
         <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-[#c44d29] shadow-xs">

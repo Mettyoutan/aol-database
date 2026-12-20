@@ -67,4 +67,14 @@ Kita akan membangun aplikasi web **Cargo Route Finder & Interactive Logistics Ma
 
 1. Review dan finalisasi keputusan ini bersama tim (ubah status menjadi `Accepted` jika sudah disetujui).
 2. Susun spesifikasi endpoint API `backend/` dan struktur halaman `frontend/`.
-3. Implementasi bertahap: setup MySQL & seed → Backend Express API → Frontend Next.js & Peta Leaflet → Login & Admin CRUD.
+3. Implementasi bertahap: setup MySQL & seed → Backend Express API → Frontend Next.js & Peta Interaktif → Login & Admin CRUD.
+
+---
+
+## Amandemen (2026-12-20): Migrasi Peta ke MapLibre GL JS + Pos Nusantara Daylight Vector Chart
+
+Evaluasi teknis dan visual menunjukkan bahwa tile raster publik `tile.openstreetmap.org` sering mengalami throttling/blank tile serta menampilkan noise peta jalan asing yang bertentangan dengan estetika *Pos Nusantara*. Untuk menjaga keandalan demo dan kualitas kartografi tanpa biaya API:
+
+- **Engine Peta:** Bermigrasi dari Leaflet raster ke **MapLibre GL JS** (`maplibre-gl`) dengan custom daylight vector style *Pos Nusantara* (`#dce8ee` laut, `#f4f0e6` daratan Indonesia, negara tetangga diredam tanpa label kota asing).
+- **Offline-Safe Fallback:** Menyertakan geometri kepulauan Indonesia & Asia Tenggara (`Natural Earth 50m`) secara lokal di `frontend/src/data/nusantaraGeo.json`, diperkaya secara progresif (non-blocking) oleh vector detail `OpenFreeMap` saat online.
+- **Geometri Rute Sesuai Moda & Perspektif 2.5D/3D:** Mendukung toggle 2D/2.5D (`pitch`), jalur laut melalui selat-selat Indonesia asli (*Laut Jawa*, *Selat Makassar*, *Selat Malaka*, *Laut Banda*), koridor darat Trans-Jawa/Trans-Sumatra, serta busur terbang parabolik 3D WebGL khusus untuk moda **Udara**.

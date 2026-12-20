@@ -81,7 +81,9 @@ export const EMPTY_LINE_COLLECTION: GeoJSON.FeatureCollection<GeoJSON.LineString
   features: [],
 };
 
-export function createPosNusantaraStyle(): StyleSpecification {
+export function createPosNusantaraStyle(
+  initialActiveRoute?: GeoJSON.FeatureCollection<GeoJSON.LineString>,
+): StyleSpecification {
   const graticule = buildGraticuleGeoJson();
   const hubLabels = buildHubLabelsGeoJson();
   const networkRoutes = buildNetworkArcsGeoJson(ORIGIN_HUBS, HUB_NODES, SHIPMENT_RECORDS);
@@ -113,16 +115,11 @@ export function createPosNusantaraStyle(): StyleSpecification {
       },
       'active-route': {
         type: 'geojson',
-        data: EMPTY_LINE_COLLECTION,
+        data: initialActiveRoute ?? EMPTY_LINE_COLLECTION,
       },
       'gps-feeder': {
         type: 'geojson',
         data: EMPTY_LINE_COLLECTION,
-      },
-      // Progressive vector detail when online (roads, rivers, provincial lines only — no foreign text or purple EEZ)
-      openmaptiles: {
-        type: 'vector',
-        url: 'https://tiles.openfreemap.org/planet',
       },
     },
     layers: [
@@ -203,47 +200,6 @@ export function createPosNusantaraStyle(): StyleSpecification {
         filter: ['==', ['get', 'isIndonesia'], true],
         paint: {
           'fill-color': '#f4f0e6',
-        },
-      },
-
-      // 6. Progressive Inland Vector Detail (gracefully skipped if offline)
-      {
-        id: 'inland-waterways',
-        type: 'line',
-        source: 'openmaptiles',
-        'source-layer': 'waterway',
-        minzoom: 6.5,
-        paint: {
-          'line-color': '#c3dbe5',
-          'line-width': ['interpolate', ['linear'], ['zoom'], 6.5, 0.5, 11, 1.8],
-          'line-opacity': 0.75,
-        },
-      },
-      {
-        id: 'inland-provincial-borders',
-        type: 'line',
-        source: 'openmaptiles',
-        'source-layer': 'boundary',
-        minzoom: 4.5,
-        filter: ['all', ['==', ['get', 'admin_level'], 4], ['!=', ['get', 'maritime'], 1]],
-        paint: {
-          'line-color': '#cfc7b7',
-          'line-width': ['interpolate', ['linear'], ['zoom'], 4.5, 0.7, 9, 1.3],
-          'line-dasharray': [4, 3],
-          'line-opacity': 0.75,
-        },
-      },
-      {
-        id: 'inland-highways',
-        type: 'line',
-        source: 'openmaptiles',
-        'source-layer': 'transportation',
-        minzoom: 6.5,
-        filter: ['in', ['get', 'class'], ['literal', ['motorway', 'trunk', 'primary']]],
-        paint: {
-          'line-color': '#ddd4c4',
-          'line-width': ['interpolate', ['linear'], ['zoom'], 6.5, 0.65, 10, 2.0],
-          'line-opacity': 0.8,
         },
       },
 
@@ -393,10 +349,10 @@ export function createPosNusantaraStyle(): StyleSpecification {
             ['case', ['==', ['get', 'kind'], 'origin'], 13, 11.5],
           ],
           'text-variable-anchor': ['bottom', 'top', 'right', 'left'],
-          'text-radial-offset': ['case', ['==', ['get', 'kind'], 'origin'], 1.35, 1.05],
+          'text-radial-offset': ['case', ['==', ['get', 'kind'], 'origin'], 1.55, 1.25],
           'symbol-sort-key': ['get', 'sortKey'],
           'text-allow-overlap': false,
-          'text-padding': 4,
+          'text-padding': 8,
         },
         paint: {
           'text-color': ['case', ['==', ['get', 'kind'], 'origin'], '#183153', '#2d3f50'],
@@ -407,4 +363,74 @@ export function createPosNusantaraStyle(): StyleSpecification {
       },
     ],
   };
+}
+
+/**
+ * Progressively attaches OpenFreeMap inland vector details (provincial borders, rivers, major highways)
+ * AFTER the local Pos Nusantara GeoJSON chart has already rendered on Frame 1.
+ * Fails silently offline so the map never blanks out or delays initial load.
+ */
+export function attachProgressiveVectorDetail(map: import('maplibre-gl').Map) {
+  try {
+    if (map.getSource('openmaptiles')) return;
+    map.addSource('openmaptiles', {
+      type: 'vector',
+      url: 'https://tiles.openfreemap.org/planet',
+    });
+
+    const beforeLayer = map.getLayer('indonesia-coastline') ? 'indonesia-coastline' : undefined;
+
+    map.addLayer(
+      {
+        id: 'inland-waterways',
+        type: 'line',
+        source: 'openmaptiles',
+        'source-layer': 'waterway',
+        minzoom: 6.5,
+        paint: {
+          'line-color': '#c3dbe5',
+          'line-width': ['interpolate', ['linear'], ['zoom'], 6.5, 0.5, 11, 1.8],
+          'line-opacity': 0.75,
+        },
+      },
+      beforeLayer,
+    );
+
+    map.addLayer(
+      {
+        id: 'inland-provincial-borders',
+        type: 'line',
+        source: 'openmaptiles',
+        'source-layer': 'boundary',
+        minzoom: 4.5,
+        filter: ['all', ['==', ['get', 'admin_level'], 4], ['!=', ['get', 'maritime'], 1]],
+        paint: {
+          'line-color': '#cfc7b7',
+          'line-width': ['interpolate', ['linear'], ['zoom'], 4.5, 0.7, 9, 1.3],
+          'line-dasharray': [4, 3],
+          'line-opacity': 0.72,
+        },
+      },
+      beforeLayer,
+    );
+
+    map.addLayer(
+      {
+        id: 'inland-highways',
+        type: 'line',
+        source: 'openmaptiles',
+        'source-layer': 'transportation',
+        minzoom: 6.5,
+        filter: ['in', ['get', 'class'], ['literal', ['motorway', 'trunk', 'primary']]],
+        paint: {
+          'line-color': '#ddd4c4',
+          'line-width': ['interpolate', ['linear'], ['zoom'], 6.5, 0.65, 10, 2.0],
+          'line-opacity': 0.8,
+        },
+      },
+      beforeLayer,
+    );
+  } catch {
+    // Offline or blocked CDN — local Natural Earth 50m GeoJSON Pos Nusantara chart remains 100% intact
+  }
 }

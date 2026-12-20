@@ -195,7 +195,7 @@ components:
 
 Pos Nusantara (`seed:5e66525217b2b942`, Operate mode) treats domestic Indonesian freight planning like an official maritime postal ledger laid over a calm, sunlit nautical chart. A crisp deep-indigo navigation beam anchors the top edge of every screen while warm sea-salt paper surfaces, 1px drafting hairlines, terracotta route stamps (`IDJKT → UPG`), and fixed-column carrier schedules deliver high operational density without visual noise.
 
-This visual world deliberately rejects two common logistics cliches: generic cool-gray SaaS admin dashboards packed with nested cards, and dark-mode 3D "command centers" that obscure geographic clarity with neon glows or decorative globes. On the main route workspace (`/`), an authentic 2D Leaflet + OpenStreetMap chart owns the full viewport and reveals complexity progressively only after origin and destination are chosen. Accurate 3D geometry is reserved exclusively for `/cargo-visualizer`, where a bright architectural studio stage renders ISO sea containers and contoured Air ULDs at physical meter scale.
+This visual world deliberately rejects two common logistics cliches: generic cool-gray SaaS admin dashboards packed with nested cards, and dark-mode 3D "command centers" that obscure geographic clarity with neon glows or decorative globes. On the main route workspace (`/`), a custom daylight **MapLibre GL JS** vector nautical chart (layered over a bundled offline-safe Indonesia GeoJSON base) owns the full viewport with toggleable 2.5D perspective (`pitch: 36°–44°`), maritime strait corridors, and elevated 3D WebGL parabolic flight arcs for air cargo—revealing route complexity progressively only after origin and destination are chosen. Accurate 3D physical cargo geometry is reserved exclusively for `/cargo-visualizer`, where a bright architectural studio stage renders ISO sea containers and contoured Air ULDs at physical meter scale.
 
 **Key Characteristics:**
 - Daylight maritime palette grounded on Sea-Salt Parchment (`#f8f6f1`), framed by Archipelago Indigo (`#183153`) and punctuated by Pos Terracotta (`#c44d29`).
@@ -210,7 +210,7 @@ Warm maritime daylight neutrals carry an authoritative deep-indigo shell, a sing
 ### Primary
 - **Archipelago Indigo** (`#183153`): Top 56px navigation bar, primary structural headings, active filter pills, active origin hub chips, drawer headers, map origin pins, and 3D container structural steel.
 - **Deep Hull Indigo** (`#10233c`): 1px bottom structural border anchoring the navigation bar against the map and workspace below.
-- **Pos Terracotta** (`#c44d29`): Primary action buttons ("Simulasi Muatan di 3D Cargo Visualizer"), active navigation underline, corridor stamp origin code, active selection ring, range slider thumb/track accent, active destination pins, and 3D sea container corrugated steel.
+- **Pos Terracotta** (`#c44d29`) & **Terracotta Ink** (`#b34220`): `#c44d29` for primary action buttons ("Simulasi Muatan di 3D Cargo Visualizer"), active navigation underline, active selection ring, range slider accent, and active destination pins; `#b34220` (`>= 5.1:1` WCAG AA) for terracotta text stamps and icons on `#ffffff` / `#f8f6f1` / `#fef6f3` light surfaces.
 - **Kiln Terracotta** (`#a93f1f`): Hover state for primary terracotta CTA buttons.
 - **Terracotta Wash** (`#fef6f3`): Low-saturation warm surface highlight for the currently selected carrier row, active equipment specification tile, and selected popular destination chip.
 
@@ -218,7 +218,7 @@ Warm maritime daylight neutrals carry an authoritative deep-indigo shell, a sing
 - **Java Sea Teal** (`#0e7490`) & **Java Sea Tint** (`#ecf7fa`, border `#b4dce7`): Semantic color for sea freight modes (`Laut`, `Laut / RoRo / Pelni`), port markers on the map, GPS nearest-hub callout, cold-chain guidance icons, and safe payload progress bars.
 - **Highland Pine** (`#1f7a4c`) & **Highland Pine Tint** (`#edf8f2`, border `#b7dec7`): Semantic color for land freight (`Darat`), Incoterms tags, compatible equipment badges, and safe cargo-fit confirmation banners.
 - **Amber Ochre** (`#925c08`) & **Amber Ochre Tint** (`#fdf6e7`, border `#ebd3a3`): Semantic badge text and active route stroke for air freight (`Udara`), plus inline minimum-weight, missing-origin, and container overflow notices (`#7c4d07` / `#855206` / `#9a6309` warning ink variants on the same warm tint).
-- **Runway Gold** (`#c88a1b`): High-visibility airport hub pin dot and map legend swatch (`--mode-air` in `globals.css`); used strictly for non-text map markers where higher chroma separates airports from pale terrain tiles.
+- **Amber Ochre Pin** (`#9e670b`): High-visibility WCAG-compliant airport hub marker dot with `#ffffff` / `#183153` border ring (`--mode-air-pin` in `globals.css`), paired with `#925c08` (`--mode-air`) for air freight text, badges, and elevated 3D parabolic flight arcs.
 - **Strait Violet** (`#6d28d9`) & **Strait Violet Tint** (`#f5f0fd`, border `#d7c3fa`): Semantic color for combined multimodal corridors (`Darat / Laut`, `Darat / Multimodal`).
 - **Overweight Crimson** (`#b32d14`) & **Overweight Tint** (`#fdf1ed`, border `#e6b3a5`): Hard alert color reserved exclusively for exceeding maximum container/ULD payload weight (`overweight` badge, payload counter, and bar fill).
 
@@ -228,7 +228,7 @@ Warm maritime daylight neutrals carry an authoritative deep-indigo shell, a sing
 - **Card Trough** (`#faf9f6`): Inset resting fill for selects, text inputs, equipment option tiles, visualizer viewport toolbar, and scrollable results rail.
 - **Kraft Sand** (`#f1ede4`): Tonal pill surface for "Gunakan Lokasi Saya", active keyboard-highlighted combobox rows, route count badges, equipment dimension tags, and close-button hovers.
 - **Studio Floor** (`#f3f0e8`): Bright architectural WebGL background for the 3D Cargo Load Visualizer stage.
-- **Map Ocean** (`#dce8ee`): Leaflet container fallback canvas matching softened OpenStreetMap water tones (`saturate(0.84) contrast(0.98) brightness(1.02)`).
+- **Map Ocean** (`#dce8ee`): MapLibre GL JS Pos Nusantara ocean canvas paired with warm Indonesian landmass parchment (`#f4f0e6`), muted neighboring nations (`#e9e5dc`), and subtle nautical graticules (`#c7dae3`).
 - **Drafting Hairline** (`#dcd5c7`): Canonical 1px structural outer border for cards, drawers, tables, segmented controls, and map controls.
 - **Warm Divider** (`#ebe6da`): Canonical 1px internal row/section divider and horizontal progress-bar track.
 - **Harbor Slate** (`#182534`): Primary body copy, table cell values, and form input text.
@@ -262,7 +262,7 @@ Warm maritime daylight neutrals carry an authoritative deep-indigo shell, a sing
 
 Nusantara Cargo operates across two complementary desktop-first, responsive layouts anchored by the shared 56px (`h-14`) top indigo navigation bar:
 
-- **Route Map Workspace (`/`):** Full-viewport height (`h-screen flex flex-col overflow-hidden`) where the Leaflet map fills 100% of the remaining height. A single floating Route Planner panel sits pinned at top-left (`left-3 right-3 top-3` on mobile; fixed `420px` width at `sm:left-4 sm:top-4` on desktop, constrained to `max-h-[calc(100%-1.5rem)]` with internal vertical scrolling). When the user opens 21-table details, a `360px` (`max-w-[calc(100%-2rem)]`) slide-over drawer docks at top/bottom/right `16px`. On desktop (`>= 1024px`), Leaflet's `flyToBounds` applies `paddingTopLeft: [450, 72]` and `paddingBottomRight: [72, 72]` so active routes frame cleanly to the right of the floating rail.
+- **Route Map Workspace (`/`):** Full-viewport height (`h-screen flex flex-col overflow-hidden`) where the MapLibre GL JS Pos Nusantara vector map (`isolate z-0`) fills 100% of the remaining height. On desktop/tablet (`sm+`), a single floating Route Planner panel (`z-30`, fixed `420px` width at `left-4 top-4`, `max-h-[calc(100%-2rem)]`) sits clear of the initial archipelago framing (`fitBounds` left padding `452px` so Sumatra through Papua is unobstructed). On mobile (`< 640px`), a compact top search header and 2-stage collapsible bottom sheet (`Lihat Peta` / `Lihat Tarif`) keep the map visible above the fold. When the user opens 21-table details, a `360px` slide-over drawer (`z-40`) docks at right `16px` (with a subtle modal backdrop on `< 1024px` to prevent panel overlap).
 - **3D Cargo Visualizer (`/cargo-visualizer`):** Full-width route context ribbon followed by a `1440px` max-width 12-column grid (`gap-6`, `px-4 sm:px-6 py-5`). The left 8 columns hold the 3D WebGL stage (`440px` mobile / `500px` desktop height) with its 4-column physical telemetry strip underneath and a 2-column Incoterms + Cold-Chain reference row (`md:grid-cols-2`). The right 4 columns hold the 2-column equipment selector grid and the cargo manifest stepper list.
 - **Spacing Rhythm & Breakpoints:** Built on a 4px base unit (`4px`, `6px`, `8px`, `12px`, `16px`, `24px`) with panel sections padded at `16px` (`p-4`) and dense telemetry cells at `12px–14px`. Responsive shifts occur at `640px` (`sm`), `768px` (`md`), and `1024px` (`lg`).
 
@@ -339,7 +339,7 @@ Inline mechanical switchers for carrier sorting (`Termurah` / `Tercepat`), 3D ca
 ## Do's and Don'ts
 
 ### Do:
-- **Do** keep the 2D Leaflet + OpenStreetMap canvas full-bleed on `/` and reveal route telemetry, weight controls, and carrier options progressively only after origin and destination are filled.
+- **Do** keep the MapLibre GL JS Pos Nusantara daylight vector canvas full-bleed on `/` (with bundled offline-safe Indonesia GeoJSON coastlines) and reveal route telemetry, weight controls, and carrier options progressively only after origin and destination are filled.
 - **Do** format every Rupiah amount, per-kg tariff, distance (`km`), weight (`kg`), lead time, and container dimension in `JetBrains Mono` with `tabular-nums` so numbers never jitter during live slider or stepper interaction.
 - **Do** use the exact WCAG AA semantic mode pairs (`#0e7490` on `#ecf7fa`, `#1f7a4c` on `#edf8f2`, `#925c08` on `#fdf6e7`, `#6d28d9` on `#f5f0fd`) across badges, route polylines, and context ribbons.
 - **Do** separate sibling sections inside floating panels with `1px` Warm Dividers (`#ebe6da`) and reserve indigo-tinted shadows (`rgba(24, 49, 83, 0.08–0.25)`) strictly for floating overlays and the 3D stage frame.

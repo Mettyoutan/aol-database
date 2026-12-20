@@ -1,7 +1,8 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import maplibregl, { type GeoJSONSource, type Map as MapLibreMap } from 'maplibre-gl';
+import * as maplibregl from 'maplibre-gl';
+import type { GeoJSONSource, Map as MapLibreMap } from 'maplibre-gl';
 import {
   Compass,
   Layers,
@@ -22,6 +23,7 @@ import {
 import { buildModeAwareRoute, type RoutePathResult } from '@/lib/routeGeometry';
 import { AirArcWebGLLayer } from '@/components/map/AirArcWebGLLayer';
 import {
+  attachProgressiveVectorDetail,
   createPosNusantaraStyle,
   EMPTY_LINE_COLLECTION,
 } from '@/components/map/posNusantaraStyle';
@@ -40,24 +42,6 @@ export interface NusantaraVectorMapProps {
 const INDONESIA_BOUNDS: [[number, number], [number, number]] = [
   [94.6, -11.3],
   [141.3, 6.3],
-];
-
-// Animated dash frames for smooth directional sea/land flow along MapLibre line layer
-const DASH_SEQUENCE: number[][] = [
-  [0, 4, 3],
-  [0.5, 4, 2.5],
-  [1, 4, 2],
-  [1.5, 4, 1.5],
-  [2, 4, 1],
-  [2.5, 4, 0.5],
-  [3, 4, 0],
-  [0, 0.5, 3, 3.5],
-  [0, 1, 3, 3],
-  [0, 1.5, 3, 2.5],
-  [0, 2, 3, 2],
-  [0, 2.5, 3, 1.5],
-  [0, 3, 3, 1],
-  [0, 3.5, 3, 0.5],
 ];
 
 interface MarkerEntry {
@@ -90,32 +74,38 @@ interface HoverTipState {
   subtitle: string;
 }
 
-function getResponsivePadding(drawerOpen: boolean, mobileSheetExpanded: boolean) {
+function getResponsivePadding(
+  drawerOpen: boolean,
+  mobileSheetExpanded: boolean,
+  forActiveRoute = false,
+) {
   if (typeof window === 'undefined') {
-    return { left: 452, top: 44, right: 36, bottom: 52 };
+    return forActiveRoute
+      ? { left: 520, top: 88, right: 120, bottom: 92 }
+      : { left: 452, top: 44, right: 36, bottom: 52 };
   }
   const w = window.innerWidth;
   if (w >= 1024) {
     return {
-      left: 452,
-      top: 48,
-      right: drawerOpen ? 392 : 44,
-      bottom: 56,
+      left: forActiveRoute ? 520 : 452,
+      top: forActiveRoute ? 92 : 48,
+      right: drawerOpen ? (forActiveRoute ? 430 : 392) : forActiveRoute ? 124 : 44,
+      bottom: forActiveRoute ? 96 : 56,
     };
   }
   if (w >= 640) {
     return {
-      left: 432,
-      top: 48,
-      right: 28,
-      bottom: 56,
+      left: forActiveRoute ? 488 : 440,
+      top: forActiveRoute ? 84 : 48,
+      right: forActiveRoute ? 88 : 28,
+      bottom: forActiveRoute ? 88 : 56,
     };
   }
   return {
-    left: 20,
-    top: 84,
-    right: 20,
-    bottom: mobileSheetExpanded ? 260 : 148,
+    left: forActiveRoute ? 56 : 20,
+    top: forActiveRoute ? 120 : 84,
+    right: forActiveRoute ? 56 : 20,
+    bottom: mobileSheetExpanded ? 260 : forActiveRoute ? 168 : 148,
   };
 }
 
@@ -185,6 +175,8 @@ export default function NusantaraVectorMap({
   const airLayerRef = useRef<AirArcWebGLLayer | null>(null);
   const markersRef = useRef<Map<string, MarkerEntry>>(new Map());
   const gpsMarkerRef = useRef<maplibregl.Marker | null>(null);
+  const hasSyncedInitialRouteRef = useRef(false);
+  const lastGeoRouteKeyRef = useRef<string>('');
   const activeRouteRef = useRef<{
     route: RoutePathResult;
     originCity: string;
@@ -234,22 +226,32 @@ export default function NusantaraVectorMap({
     const dy = destPt.y - originPt.y;
     const screenDist = Math.hypot(dx, dy);
 
-    // Bearing-aware opposite offsets so short routes (Malang -> Yogyakarta) never collide
-    const ux = screenDist > 1 ? dx / screenDist : 1;
-    const uy = screenDist > 1 ? dy / screenDist : 0;
+    // Clear vertical offset so pills NEVER touch their 28px hub beacon AND stay inside visible viewport
+    const originAbove = dy >= 0;
+    const verticalClearance = 30;
+    const rawOriginX = originPt.x;
+    const rawOriginY = originPt.y + (originAbove ? -verticalClearance : verticalClearance);
+    const rawDestX = destPt.x;
+    const rawDestY = destPt.y + (originAbove ? verticalClearance : -verticalClearance);
 
-    // Push origin tag opposite to route direction, dest tag forward along route direction,
-    // plus subtle vertical separation when route is nearly horizontal
-    const isShort = screenDist < 220;
-    const pushOut = isShort ? 34 : 22;
-    const perpOffset = isShort ? 18 : 14;
+    const vw = map.getCanvas().clientWidth || 1440;
+    const vh = map.getCanvas().clientHeight || 900;
+    const isSmPlus = typeof window !== 'undefined' && window.innerWidth >= 640;
+    const safeMinX = isSmPlus ? 448 + 64 : 64;
+    const safeMaxX = vw - (layoutStateRef.current.drawerOpen && vw >= 1024 ? 388 + 64 : 74);
+    const safeMinY = isSmPlus ? 24 : 90;
+    const safeMaxY = vh - (isSmPlus ? 64 : 134);
+
+    const clamp = (v: number, lo: number, hi: number) =>
+      hi > lo ? Math.max(lo, Math.min(hi, v)) : v;
+
     const originOffset = {
-      x: -ux * pushOut,
-      y: -uy * pushOut - perpOffset,
+      x: clamp(rawOriginX, safeMinX, safeMaxX) - originPt.x,
+      y: clamp(rawOriginY, safeMinY, safeMaxY) - originPt.y,
     };
     const destOffset = {
-      x: ux * pushOut,
-      y: uy * pushOut + perpOffset,
+      x: clamp(rawDestX, safeMinX, safeMaxX) - destPt.x,
+      y: clamp(rawDestY, safeMinY, safeMaxY) - destPt.y,
     };
 
     // Elevate air midpoint pill vertically when pitched in 2.5D/3D so it sits cleanly near arc apex
@@ -297,26 +299,120 @@ export default function NusantaraVectorMap({
     [is3D],
   );
 
+  const initialPropsRef = useRef({
+    selectedOriginCode,
+    selectedDestinationCity,
+    selectedRecord,
+  });
+
   // 1. Initialize MapLibre GL JS once with Pos Nusantara Daylight Vector Style + 3D Air Arc Layer
   useEffect(() => {
     const container = containerRef.current;
     if (!container || mapRef.current) return;
 
     const isMobile = typeof window !== 'undefined' && window.innerWidth < 640;
-    const style = createPosNusantaraStyle();
+
+    // Pre-compute initial active route & camera bounds so Frame 0 renders complete on deep links too
+    const initOrigin = initialPropsRef.current.selectedRecord
+      ? getOriginHubByCode(initialPropsRef.current.selectedRecord.originUnlocode)
+      : initialPropsRef.current.selectedOriginCode
+        ? getOriginHubByCode(initialPropsRef.current.selectedOriginCode)
+        : null;
+    const initDest = initialPropsRef.current.selectedRecord
+      ? (getHubById(initialPropsRef.current.selectedRecord.destinationHubId) ?? null)
+      : initialPropsRef.current.selectedDestinationCity
+        ? (HUB_NODES.find(
+            (h) =>
+              h.city.toLowerCase() ===
+              initialPropsRef.current.selectedDestinationCity.trim().toLowerCase(),
+          ) ?? null)
+        : null;
+
+    const hasInitRoute = Boolean(initOrigin && initDest);
+    const initPad = getResponsivePadding(
+      layoutStateRef.current.drawerOpen,
+      layoutStateRef.current.mobileSheetExpanded,
+      hasInitRoute,
+    );
+
+    let initialRouteGeo: GeoJSON.FeatureCollection<GeoJSON.LineString> | undefined;
+    let initialBounds: maplibregl.LngLatBoundsLike = INDONESIA_BOUNDS;
+    let initialPitch = isMobile ? 22 : 36;
+    let initialMaxZoom = 5.8;
+
+    if (initOrigin && initDest) {
+      const rec = initialPropsRef.current.selectedRecord;
+      const modeStyle = rec
+        ? getModePalette(rec.transportMode)
+        : { color: '#0e7490', labelShort: 'Koridor' };
+      const initRoute = buildModeAwareRoute(initOrigin, initDest, rec?.transportMode ?? null);
+      const isAir = initRoute.category === 'air';
+      initialPitch = isAir ? (isMobile ? 32 : 44) : isMobile ? 24 : 36;
+      initialMaxZoom = 7.1;
+      lastGeoRouteKeyRef.current = `${initOrigin.originUnlocode}|${initDest.id}|${rec?.transportMode ?? 'none'}`;
+
+      const b = new maplibregl.LngLatBounds();
+      for (const pt of initRoute.coordinates) b.extend(pt);
+      initialBounds = b;
+
+      initialRouteGeo = {
+        type: 'FeatureCollection',
+        features: [
+          {
+            type: 'Feature',
+            properties: isAir
+              ? {
+                  color: '#183153',
+                  casingColor: 'rgba(24, 49, 83, 0.16)',
+                  casingWidth: 6,
+                  casingBlur: 4,
+                  casingOpacity: 0.7,
+                  baseWidth: 2,
+                  baseOpacity: 0.22,
+                  flowWidth: 0,
+                  flowOpacity: 0,
+                }
+              : {
+                  color: modeStyle.color,
+                  casingColor: '#ffffff',
+                  casingWidth: 8.5,
+                  casingBlur: 0.6,
+                  casingOpacity: 0.92,
+                  baseWidth: 4.2,
+                  baseOpacity: 0.42,
+                  flowWidth: 3.4,
+                  flowOpacity: 0.96,
+                },
+            geometry: {
+              type: 'LineString',
+              coordinates: initRoute.coordinates,
+            },
+          },
+        ],
+      };
+    }
+
+    const style = createPosNusantaraStyle(initialRouteGeo);
 
     const map = new maplibregl.Map({
       container,
       style,
-      center: [115.2, -2.5],
-      zoom: isMobile ? 3.5 : 4.6,
+      bounds: initialBounds,
+      fitBoundsOptions: {
+        padding: initPad,
+        maxZoom: initialMaxZoom,
+      },
       minZoom: 3.3,
       maxZoom: 13.5,
-      pitch: isMobile ? 22 : 36,
+      pitch: initialPitch,
       bearing: isMobile ? 0 : -3,
       maxPitch: 55,
       attributionControl: false,
-      antialias: true,
+      canvasContextAttributes: {
+        antialias: true,
+        preserveDrawingBuffer: true,
+        failIfMajorPerformanceCaveat: false,
+      },
     });
 
     map.addControl(
@@ -330,83 +426,87 @@ export default function NusantaraVectorMap({
     const airLayer = new AirArcWebGLLayer();
     airLayerRef.current = airLayer;
 
-    map.on('load', () => {
-      // Mount 3D WebGL Air Arc custom layer right beneath city labels
+    // Mount all 27 accessible hub markers immediately so they render on Frame 0
+    const markerMap = new Map<string, MarkerEntry>();
+    const initDestLower = initialPropsRef.current.selectedDestinationCity.trim().toLowerCase();
+    for (const hub of HUB_NODES) {
+      const isSelectedOrigin = Boolean(
+        hub.kind === 'origin' &&
+          hub.originUnlocode &&
+          hub.originUnlocode === initialPropsRef.current.selectedOriginCode,
+      );
+      const isSelectedDest =
+        hub.kind !== 'origin' && initDestLower !== '' && hub.city.toLowerCase() === initDestLower;
+
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'nc-vector-marker';
+      btn.style.cssText =
+        'display:flex;align-items:center;justify-content:center;width:36px;height:36px;padding:0;margin:0;border:none;background:transparent;cursor:pointer;outline-offset:2px;';
+      btn.style.zIndex =
+        isSelectedOrigin || isSelectedDest ? '12' : hub.kind === 'origin' ? '6' : '2';
+
+      const kindText =
+        hub.kind === 'origin'
+          ? `Hub Asal ${hub.originUnlocode}`
+          : hub.kind === 'airport'
+            ? 'Bandara Tujuan'
+            : 'Pelabuhan Tujuan';
+      btn.setAttribute('aria-label', `Pilih ${kindText}: ${hub.city} — ${hub.hubName}`);
+      btn.setAttribute('aria-pressed', isSelectedOrigin || isSelectedDest ? 'true' : 'false');
+      btn.innerHTML = renderMarkerInnerHtml(hub, isSelectedOrigin, isSelectedDest);
+
+      const showTip = () => {
+        const pt = map.project([hub.lng, hub.lat]);
+        setHoverTip({
+          x: pt.x,
+          y: pt.y,
+          title: hub.city,
+          code: hub.originUnlocode ?? hub.id.replace('HUB-', ''),
+          subtitle:
+            hub.kind === 'origin'
+              ? `${hub.hubName} · Hub Asal`
+              : `${hub.hubName} · Klik untuk tujuan`,
+        });
+      };
+      const hideTip = () => setHoverTip(null);
+
+      btn.addEventListener('mouseenter', showTip);
+      btn.addEventListener('focus', showTip);
+      btn.addEventListener('mouseleave', hideTip);
+      btn.addEventListener('blur', hideTip);
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (hub.kind === 'origin' && hub.originUnlocode) {
+          callbacksRef.current.onPickOriginHub(hub.originUnlocode);
+        } else {
+          callbacksRef.current.onPickDestinationCity(hub.city);
+        }
+      });
+
+      const marker = new maplibregl.Marker({
+        element: btn,
+        anchor: 'center',
+      })
+        .setLngLat([hub.lng, hub.lat])
+        .addTo(map);
+
+      markerMap.set(hub.id, { marker, button: btn, hub });
+    }
+    markersRef.current = markerMap;
+
+    const onStyleReady = () => {
       if (!map.getLayer(airLayer.id)) {
         map.addLayer(airLayer, 'hub-city-labels');
       }
-
-      // Frame full Indonesia cleanly to the right of the floating left panel
-      const pad = getResponsivePadding(
-        layoutStateRef.current.drawerOpen,
-        layoutStateRef.current.mobileSheetExpanded,
-      );
-      map.fitBounds(INDONESIA_BOUNDS, {
-        padding: pad,
-        pitch: isMobile ? 22 : 36,
-        bearing: isMobile ? 0 : -3,
-        duration: 0,
-        maxZoom: 5.8,
-      });
-
-      // Create all 27 accessible hub markers ONCE (diffed in-place afterwards)
-      const markerMap = new Map<string, MarkerEntry>();
-      for (const hub of HUB_NODES) {
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'nc-vector-marker';
-        btn.style.cssText =
-          'display:flex;align-items:center;justify-content:center;width:36px;height:36px;padding:0;margin:0;border:none;background:transparent;cursor:pointer;outline-offset:2px;';
-
-        const kindText =
-          hub.kind === 'origin'
-            ? `Hub Asal ${hub.originUnlocode}`
-            : hub.kind === 'airport'
-              ? 'Bandara Tujuan'
-              : 'Pelabuhan Tujuan';
-        btn.setAttribute('aria-label', `Pilih ${kindText}: ${hub.city} — ${hub.hubName}`);
-        btn.setAttribute('aria-pressed', 'false');
-        btn.innerHTML = renderMarkerInnerHtml(hub, false, false);
-
-        const showTip = () => {
-          const pt = map.project([hub.lng, hub.lat]);
-          setHoverTip({
-            x: pt.x,
-            y: pt.y,
-            title: hub.city,
-            code: hub.originUnlocode ?? hub.id.replace('HUB-', ''),
-            subtitle:
-              hub.kind === 'origin'
-                ? `${hub.hubName} · Hub Asal`
-                : `${hub.hubName} · Klik untuk tujuan`,
-          });
-        };
-        const hideTip = () => setHoverTip(null);
-
-        btn.addEventListener('mouseenter', showTip);
-        btn.addEventListener('focus', showTip);
-        btn.addEventListener('mouseleave', hideTip);
-        btn.addEventListener('blur', hideTip);
-        btn.addEventListener('click', (e) => {
-          e.stopPropagation();
-          if (hub.kind === 'origin' && hub.originUnlocode) {
-            callbacksRef.current.onPickOriginHub(hub.originUnlocode);
-          } else {
-            callbacksRef.current.onPickDestinationCity(hub.city);
-          }
-        });
-
-        const marker = new maplibregl.Marker({
-          element: btn,
-          anchor: 'center',
-        })
-          .setLngLat([hub.lng, hub.lat])
-          .addTo(map);
-
-        markerMap.set(hub.id, { marker, button: btn, hub });
-      }
-      markersRef.current = markerMap;
       setMapReady(true);
+    };
+
+    map.on('style.load', onStyleReady);
+    map.on('load', () => {
+      onStyleReady();
+      // Progressively enrich zoomed-in views with OpenFreeMap inland vector details (non-blocking)
+      attachProgressiveVectorDetail(map);
     });
 
     map.on('move', updateProjectedOverlay);
@@ -426,6 +526,8 @@ export default function NusantaraVectorMap({
       map.remove();
       mapRef.current = null;
       airLayerRef.current = null;
+      hasSyncedInitialRouteRef.current = false;
+      lastGeoRouteKeyRef.current = '';
       setMapReady(false);
     };
   }, [updateProjectedOverlay]);
@@ -551,66 +653,72 @@ export default function NusantaraVectorMap({
         selectedRecord?.transportMode ?? null,
       );
 
+      const routeKey = `${originHub.originUnlocode}|${destHub.id}|${selectedRecord?.transportMode ?? 'none'}`;
+      const needsSourceUpdate = lastGeoRouteKeyRef.current !== routeKey;
+      lastGeoRouteKeyRef.current = routeKey;
+
       if (route.category === 'air') {
-        // Surface layer becomes a soft dark ground shadow directly beneath the 3D elevated flight arc
-        routeSource.setData({
-          type: 'FeatureCollection',
-          features: [
-            {
-              type: 'Feature',
-              properties: {
-                color: '#183153',
-                casingColor: 'rgba(24, 49, 83, 0.16)',
-                casingWidth: 6,
-                casingBlur: 4,
-                casingOpacity: 0.7,
-                baseWidth: 2,
-                baseOpacity: 0.22,
-                flowWidth: 0,
-                flowOpacity: 0,
+        if (needsSourceUpdate) {
+          // Surface layer becomes a soft dark ground shadow directly beneath the 3D elevated flight arc
+          routeSource.setData({
+            type: 'FeatureCollection',
+            features: [
+              {
+                type: 'Feature',
+                properties: {
+                  color: '#183153',
+                  casingColor: 'rgba(24, 49, 83, 0.16)',
+                  casingWidth: 6,
+                  casingBlur: 4,
+                  casingOpacity: 0.7,
+                  baseWidth: 2,
+                  baseOpacity: 0.22,
+                  flowWidth: 0,
+                  flowOpacity: 0,
+                },
+                geometry: {
+                  type: 'LineString',
+                  coordinates: route.coordinates,
+                },
               },
-              geometry: {
-                type: 'LineString',
-                coordinates: route.coordinates,
-              },
-            },
-          ],
-        });
+            ],
+          });
+        }
 
         // Elevate true 3D WebGL parabolic flight arc in Z-space
         airLayer?.setArc({
           points: route.elevatedPoints,
           colorRgb: [0.573, 0.361, 0.031], // #925c08 Amber Ochre
           highlightRgb: [0.855, 0.62, 0.165], // #da9e2a sunlit apex
-          widthPx: 6.2,
+          widthPx: 6.4,
           reducedMotion: reduced,
         });
       } else {
-        // Clear 3D air arc and render crisp mode-specific surface corridor (Sea strait or Land spine)
-        airLayer?.setArc(null);
-        routeSource.setData({
-          type: 'FeatureCollection',
-          features: [
-            {
-              type: 'Feature',
-              properties: {
-                color: modeStyle.color,
-                casingColor: '#ffffff',
-                casingWidth: 8.5,
-                casingBlur: 0.6,
-                casingOpacity: 0.92,
-                baseWidth: 4.2,
-                baseOpacity: 0.42,
-                flowWidth: 3.4,
-                flowOpacity: 0.96,
-              },
-              geometry: {
-                type: 'LineString',
-                coordinates: route.coordinates,
-              },
-            },
-          ],
+        // Render sea/land/multimodal surface corridor via GPU WebGL ribbon for Frame-0 instant crispness & smooth pulse
+        const surfaceRgb: [number, number, number] =
+          route.category === 'land'
+            ? [0.122, 0.478, 0.298] // #1f7a4c Highland Pine
+            : route.category === 'multimodal'
+              ? [0.427, 0.157, 0.851] // #6d28d9 Strait Violet
+              : [0.055, 0.455, 0.565]; // #0e7490 Java Sea Teal
+        const highlightRgb: [number, number, number] =
+          route.category === 'land'
+            ? [0.22, 0.64, 0.42]
+            : route.category === 'multimodal'
+              ? [0.58, 0.35, 0.94]
+              : [0.12, 0.62, 0.74];
+
+        airLayer?.setArc({
+          points: route.coordinates.map(([lng, lat]) => [lng, lat, 0] as [number, number, number]),
+          colorRgb: surfaceRgb,
+          highlightRgb,
+          widthPx: 6.8,
+          reducedMotion: reduced,
         });
+
+        if (needsSourceUpdate) {
+          routeSource.setData(EMPTY_LINE_COLLECTION);
+        }
       }
 
       for (const pt of route.coordinates) {
@@ -631,6 +739,7 @@ export default function NusantaraVectorMap({
       const pad = getResponsivePadding(
         layoutStateRef.current.drawerOpen,
         layoutStateRef.current.mobileSheetExpanded,
+        true,
       );
       const isMobile = typeof window !== 'undefined' && window.innerWidth < 640;
 
@@ -645,21 +754,34 @@ export default function NusantaraVectorMap({
             : 36
         : 0;
 
-      map.fitBounds(bounds, {
-        padding: pad,
-        pitch: targetPitch,
-        bearing: is3D ? (isMobile ? 0 : -3) : 0,
-        maxZoom: 7.4,
-        duration: reduced ? 0 : 750,
-      });
+      // First mount already framed via constructor bounds — skip redundant camera jump so tiles don't flash
+      const isInitialCameraSync = !hasSyncedInitialRouteRef.current;
+      hasSyncedInitialRouteRef.current = true;
 
-      // Sync projected pills immediately and after flight
+      if (!isInitialCameraSync) {
+        map.fitBounds(bounds, {
+          padding: pad,
+          pitch: targetPitch,
+          bearing: is3D ? (isMobile ? 0 : -3) : 0,
+          maxZoom: 7.1,
+          duration: reduced ? 0 : 720,
+        });
+      }
+
+      // Sync projected pills immediately
+      updateProjectedOverlay();
       requestAnimationFrame(updateProjectedOverlay);
     } else {
       airLayer?.setArc(null);
-      routeSource?.setData(EMPTY_LINE_COLLECTION);
+      if (lastGeoRouteKeyRef.current !== '') {
+        routeSource?.setData(EMPTY_LINE_COLLECTION);
+        lastGeoRouteKeyRef.current = '';
+      }
       activeRouteRef.current = null;
       setOverlay(null);
+
+      const isInitialCameraSync = !hasSyncedInitialRouteRef.current;
+      hasSyncedInitialRouteRef.current = true;
 
       if (originHub) {
         bounds.extend([originHub.lng, originHub.lat]);
@@ -673,9 +795,9 @@ export default function NusantaraVectorMap({
         map.flyTo({
           center: [originHub.lng, originHub.lat],
           zoom: 5.8,
-          duration: reduced ? 0 : 620,
+          duration: isInitialCameraSync || reduced ? 0 : 620,
         });
-      } else if (!originHub && !destHub) {
+      } else if (!originHub && !destHub && !isInitialCameraSync) {
         fitNusantara(true);
       }
     }
@@ -690,33 +812,7 @@ export default function NusantaraVectorMap({
     updateProjectedOverlay,
   ]);
 
-  // 6. Animate directional flow along surface sea/land/multimodal routes (honors prefers-reduced-motion)
-  useEffect(() => {
-    if (!mapReady || !selectedRecord) return;
-    if (selectedRecord.transportMode === 'Udara') return;
-    if (prefersReducedMotion()) return;
-
-    const map = mapRef.current;
-    if (!map) return;
-
-    let rafId = 0;
-    let step = 0;
-    let lastTick = 0;
-
-    const animate = (ts: number) => {
-      if (ts - lastTick >= 70) {
-        lastTick = ts;
-        step = (step + 1) % DASH_SEQUENCE.length;
-        if (map.getLayer('active-route-flow')) {
-          map.setPaintProperty('active-route-flow', 'line-dasharray', DASH_SEQUENCE[step]);
-        }
-      }
-      rafId = requestAnimationFrame(animate);
-    };
-
-    rafId = requestAnimationFrame(animate);
-    return () => cancelAnimationFrame(rafId);
-  }, [mapReady, selectedRecord]);
+  // Surface & 3D routes animate directly inside the GPU shader (AirArcWebGLLayer), respecting prefers-reduced-motion.
 
   const handleZoomIn = () => {
     mapRef.current?.zoomIn({ duration: prefersReducedMotion() ? 0 : 240 });
@@ -892,9 +988,9 @@ export default function NusantaraVectorMap({
         </div>
       </div>
 
-      {/* Desktop / Tablet Legend (Bottom-Right, shifted clear of Attribution) */}
+      {/* Desktop Legend (Bottom-Right, >= 1024px so tablet 768px never crowds the left panel) */}
       <div
-        className={`pointer-events-none absolute bottom-8 z-20 hidden items-center gap-3 rounded-lg border border-[#dcd5c7] bg-white/95 px-3 py-1.5 text-[11px] font-medium text-[#4e5d6c] shadow-sm transition-[right] duration-200 sm:flex ${toolbarRightClass}`}
+        className={`pointer-events-none absolute bottom-8 z-20 hidden items-center gap-3 rounded-lg border border-[#dcd5c7] bg-white/95 px-3 py-1.5 text-[11px] font-medium text-[#4e5d6c] shadow-sm transition-[right] duration-200 lg:flex ${toolbarRightClass}`}
       >
         <span className="flex items-center gap-1.5">
           <span className="h-2.5 w-2.5 rounded-full bg-[#183153] ring-2 ring-[#183153]/25" />
@@ -914,8 +1010,8 @@ export default function NusantaraVectorMap({
         </span>
       </div>
 
-      {/* Mobile Compact Toggleable Legend (Top-Left below search header) */}
-      <div className="absolute left-3 top-[74px] z-20 sm:hidden">
+      {/* Mobile & Tablet (< 1024px) Compact Toggleable Legend */}
+      <div className="absolute left-3 top-[74px] z-20 sm:left-auto sm:right-4 sm:top-auto sm:bottom-9 lg:hidden">
         <button
           type="button"
           onClick={() => setLegendExpandedMobile((o) => !o)}
