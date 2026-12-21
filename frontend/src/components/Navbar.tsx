@@ -64,16 +64,16 @@ export default function Navbar({
   const isVisualizerActive = pathname.startsWith('/cargo-visualizer');
 
   return (
-    <header className="relative z-50 flex h-14 shrink-0 items-center justify-between gap-2 border-b border-slate-200/90 bg-white/95 px-3 text-[#183153] backdrop-blur-md sm:px-6">
+    <header className="relative z-50 flex h-14 shrink-0 items-center justify-between gap-1 border-b border-slate-200/90 bg-white/95 px-2.5 text-[#183153] backdrop-blur-md sm:gap-2 sm:px-6">
       {/* Brand mark */}
       <Link
         href="/"
-        className="flex min-h-[44px] shrink-0 items-center gap-2 rounded-md px-0.5 sm:gap-2.5"
+        className="flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-md px-0.5 sm:gap-2.5"
       >
-        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#c44d29] shadow-xs">
+        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#c44d29] shadow-xs sm:h-8 sm:w-8">
           <svg
             viewBox="0 0 24 24"
-            className="h-4.5 w-4.5 text-white"
+            className="h-4 w-4 text-white sm:h-4.5 sm:w-4.5"
             fill="none"
             stroke="currentColor"
             strokeWidth="2.1"
@@ -86,42 +86,44 @@ export default function Navbar({
             <path d="M3 16.5L12 21l9-4.5" />
           </svg>
         </span>
-        <span className="whitespace-nowrap text-sm font-bold tracking-tight text-[#183153] sm:text-[15px]">
+        <span className="whitespace-nowrap text-[13px] font-bold tracking-tight text-[#183153] sm:text-[15px]">
           Nusantara Cargo
         </span>
       </Link>
 
       {/* Primary Workspace Navigation */}
-      <nav aria-label="Navigasi utama" className="flex h-full shrink-0 items-center gap-1 sm:gap-2">
+      <nav aria-label="Navigasi utama" className="flex h-full shrink-0 items-center gap-0.5 sm:gap-2">
         <Link
           href="/"
-          className={`relative flex h-full min-h-[44px] items-center gap-1.5 whitespace-nowrap px-2.5 text-xs transition-colors sm:gap-2 sm:px-3.5 sm:text-sm ${
+          aria-current={isMapActive ? 'page' : undefined}
+          className={`relative flex h-full min-h-[44px] items-center gap-1 whitespace-nowrap px-2 text-xs transition-colors sm:gap-2 sm:px-3.5 sm:text-sm ${
             isMapActive
               ? 'font-semibold text-[#183153]'
               : 'font-medium text-slate-600 hover:text-[#183153]'
           }`}
         >
-          <Map className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <Map className="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4" aria-hidden="true" />
           <span className="hidden sm:inline">Peta Rute</span>
           <span className="sm:hidden">Peta</span>
           {isMapActive && (
-            <span className="absolute inset-x-1.5 bottom-0 h-[3px] rounded-t-full bg-[#c44d29] sm:inset-x-2" />
+            <span className="absolute inset-x-1 bottom-0 h-[3px] rounded-t-full bg-[#c44d29] sm:inset-x-2" />
           )}
         </Link>
 
         <Link
           href={visualizerHref}
-          className={`relative flex h-full min-h-[44px] items-center gap-1.5 whitespace-nowrap px-2.5 text-xs transition-colors sm:gap-2 sm:px-3.5 sm:text-sm ${
+          aria-current={isVisualizerActive ? 'page' : undefined}
+          className={`relative flex h-full min-h-[44px] items-center gap-1 whitespace-nowrap px-2 text-xs transition-colors sm:gap-2 sm:px-3.5 sm:text-sm ${
             isVisualizerActive
               ? 'font-semibold text-[#183153]'
               : 'font-medium text-slate-600 hover:text-[#183153]'
           }`}
         >
-          <Box className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <Box className="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4" aria-hidden="true" />
           <span className="hidden sm:inline">3D Cargo Visualizer</span>
           <span className="sm:hidden">3D Cargo</span>
           {isVisualizerActive && (
-            <span className="absolute inset-x-1.5 bottom-0 h-[3px] rounded-t-full bg-[#c44d29] sm:inset-x-2" />
+            <span className="absolute inset-x-1 bottom-0 h-[3px] rounded-t-full bg-[#c44d29] sm:inset-x-2" />
           )}
         </Link>
       </nav>
@@ -132,7 +134,7 @@ export default function Navbar({
           ref={adminTriggerRef}
           type="button"
           onClick={() => setAdminInfoOpen((o) => !o)}
-          className={`inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 rounded-lg border px-2.5 text-xs font-semibold transition sm:min-h-[36px] sm:min-w-0 sm:px-3 ${
+          className={`inline-flex h-11 w-11 items-center justify-center gap-1.5 rounded-lg border text-xs font-semibold transition sm:h-9 sm:w-auto sm:px-3 ${
             adminInfoOpen
               ? 'border-[#183153] bg-[#183153] text-white'
               : 'border-slate-200 bg-slate-50 text-[#183153] hover:border-slate-300 hover:bg-slate-100'

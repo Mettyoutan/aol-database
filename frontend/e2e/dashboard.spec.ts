@@ -426,10 +426,11 @@ test.describe('Nusantara Cargo Dashboard — Full Light SaaS & P0/P1 Flows', () 
     expect((await closeBtn.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     expect((await closeBtn.boundingBox())!.width).toBeGreaterThanOrEqual(44);
 
-    // Mobile Admin button in navbar >= 44x44px
+    // Mobile Admin button in navbar >= 44x44px and fits cleanly inside 390px viewport (no horizontal clip)
     const mobileAdminBox = await page.getByRole('button', { name: /Akses Admin/i }).boundingBox();
     expect(mobileAdminBox!.width).toBeGreaterThanOrEqual(44);
     expect(mobileAdminBox!.height).toBeGreaterThanOrEqual(44);
+    expect(mobileAdminBox!.x + mobileAdminBox!.width).toBeLessThanOrEqual(390);
 
     expect(errors).toEqual([]);
   });

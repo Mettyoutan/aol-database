@@ -178,7 +178,7 @@ function MapLegendItems() {
       </span>
       <span className="flex items-center gap-1.5">
         <span className="h-2.5 w-2.5 rounded-full bg-[#c44d29]" />
-        Rute Aktif
+        Titik Aktif
       </span>
     </>
   );
@@ -1098,7 +1098,7 @@ export default function NusantaraVectorMap({
           >
             <Compass className="h-3.5 w-3.5" aria-hidden="true" />
             <span className="font-mono">{is3D ? '3D' : '2D'}</span>
-            {is3D && <span className="h-1.5 w-1.5 rounded-full bg-[#c44d29]" aria-hidden="true" />}
+            {is3D && <span className="h-1.5 w-1.5 rounded-full bg-[#183153]" aria-hidden="true" />}
           </button>
 
           <button
@@ -1133,14 +1133,14 @@ export default function NusantaraVectorMap({
           </button>
         </div>
 
-        {/* Zoom Stack */}
-        <div className="flex flex-col overflow-hidden rounded-xl border border-slate-200/90 bg-white/95 shadow-[0_4px_16px_rgba(15,23,42,0.1)] backdrop-blur-md">
+        {/* Zoom Stack (compact 36x36px square buttons aligned right) */}
+        <div className="flex w-9 self-end flex-col overflow-hidden rounded-xl border border-slate-200/90 bg-white/95 shadow-[0_4px_16px_rgba(15,23,42,0.1)] backdrop-blur-md">
           <button
             type="button"
             onClick={handleZoomIn}
             aria-label="Perbesar peta"
             title="Perbesar (+)"
-            className="flex h-9 w-full min-w-[36px] items-center justify-center border-b border-slate-100 text-[#183153] transition hover:bg-slate-50 hover:text-[#b34220]"
+            className="flex h-9 w-9 items-center justify-center border-b border-slate-100 text-[#183153] transition hover:bg-slate-50 hover:text-[#b34220]"
           >
             <Plus className="h-4 w-4" aria-hidden="true" />
           </button>
@@ -1149,7 +1149,7 @@ export default function NusantaraVectorMap({
             onClick={handleZoomOut}
             aria-label="Perkecil peta"
             title="Perkecil (−)"
-            className="flex h-9 w-full min-w-[36px] items-center justify-center text-[#183153] transition hover:bg-slate-50 hover:text-[#b34220]"
+            className="flex h-9 w-9 items-center justify-center text-[#183153] transition hover:bg-slate-50 hover:text-[#b34220]"
           >
             <Minus className="h-4 w-4" aria-hidden="true" />
           </button>
