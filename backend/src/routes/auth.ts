@@ -79,51 +79,12 @@ function toAuthPayload(row: Pick<PublicUserRow, 'user_id' | 'username' | 'email'
   };
 }
 
-router.post('/register', async (req, res) => {
-  const { username, email, password } = registerSchema.parse(req.body);
-
-  const existing = await queryRows<RowDataPacket[]>(
-    'SELECT user_id, username, email FROM users WHERE username = ? OR email = ? LIMIT 1',
-    [username, email],
+router.post('/register', async (_req, _res) => {
+  throw new AppError(
+    403,
+    'Registrasi publik dinonaktifkan sementara. Gunakan akun Demo Pengirim atau Admin.',
+    'REGISTRATION_DISABLED',
   );
-
-  if (existing.length > 0) {
-    const conflict = existing[0] as { username: string; email: string };
-    const field =
-      conflict.username.toLowerCase() === username.toLowerCase() ? 'username' : 'email';
-    throw new AppError(
-      409,
-      `An account with this ${field} already exists.`,
-      'DUPLICATE_ENTRY',
-      { field },
-    );
-  }
-
-  const passwordHash = await bcrypt.hash(password, BCRYPT_ROUNDS);
-
-  const insertResult = await executeSql(
-    `INSERT INTO users (username, email, password_hash, role)
-     VALUES (?, ?, ?, 'user')`,
-    [username, email, passwordHash],
-  );
-
-  const rows = await queryRows<PublicUserRow[]>(
-    `SELECT user_id, username, email, role, created_at, updated_at
-     FROM users
-     WHERE user_id = ?
-     LIMIT 1`,
-    [insertResult.insertId],
-  );
-
-  const createdUser = rows[0];
-  if (!createdUser) {
-    throw new AppError(500, 'Failed to load newly registered user.', 'REGISTRATION_ERROR');
-  }
-
-  const token = signAuthToken(toAuthPayload(createdUser));
-  res.cookie(env.AUTH_COOKIE_NAME, token, getAuthCookieOptions());
-
-  res.status(201).json({ user: toPublicUser(createdUser) });
 });
 
 router.post('/login', async (req, res) => {

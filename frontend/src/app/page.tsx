@@ -7,12 +7,16 @@ import { useSearchParams } from 'next/navigation';
 import {
   Anchor,
   ArrowRight,
+  Bookmark,
   Box,
+  Check,
   ChevronDown,
   ChevronUp,
   Clock,
   Compass,
   Crosshair,
+  GitCompare,
+  History,
   Info,
   Map as MapIcon,
   MapPin,
@@ -20,6 +24,7 @@ import {
   Package,
   Scale,
   Search,
+  ShieldAlert,
   ShieldCheck,
   Ship,
   Snowflake,
@@ -27,8 +32,12 @@ import {
   X,
 } from 'lucide-react';
 import Navbar from '@/components/Navbar';
+import CompareModal from '@/components/CompareModal';
+import SavedHistoryDrawer from '@/components/SavedHistoryDrawer';
+import { useAuth } from '@/lib/authContext';
 import {
   ALLIANCE_PARTNERS,
+  CARRIERS,
   COLD_CHAIN_COMMODITIES,
   COUNTRY_LPI,
   DESTINATION_OPTIONS,
@@ -38,7 +47,7 @@ import {
   POPULAR_DESTINATIONS,
   QUICK_GPS_PRESETS,
   SHIPMENT_RECORDS,
-  computeTariffEstimate,
+  TRANSPORT_MODES,
   findNearestOriginHub,
   formatIdr,
   getCarrierById,
@@ -47,9 +56,28 @@ import {
   getOriginHubByCode,
   getWarehousesForShipment,
   haversineKm,
-  parseLeadTimeDays,
   type ShipmentRecord,
 } from '@/lib/cargoData';
+import {
+  DATA_UNAVAILABLE,
+  MIN_SHIPPING_WEIGHT_KG,
+  MIN_WEIGHT_ERROR_MSG,
+  computeFullTariffEstimate,
+  evaluateColdChainWarning,
+  formatUpdatedAt,
+  parseDimensions,
+  parseLeadTimeStrict,
+  recommendEquipmentForRecord,
+} from '@/lib/specHelpers';
+import {
+  createSavedSearch,
+  deleteSavedSearch,
+  fetchCalculationHistory,
+  fetchSavedSearches,
+  recordCalculationHistory,
+  type CalculationHistoryItem,
+  type SavedSearchItem,
+} from '@/lib/userStorage';
 
 const NusantaraVectorMap = dynamic(
   () => import('@/components/map/NusantaraVectorMap'),
@@ -66,6 +94,7 @@ const NusantaraVectorMap = dynamic(
 const WEIGHT_PRESETS = [50, 100, 250, 500, 1000];
 
 function RouteDashboardInner() {
+  const { user, backendMode } = useAuth();
   const searchParams = useSearchParams();
   const initialOrigin = (searchParams.get('origin') ?? '').toUpperCase();
   const initialDest = searchParams.get('dest') ?? '';
@@ -73,12 +102,16 @@ function RouteDashboardInner() {
 
   // Progressive search state: starts clean over the full Indonesia map unless deep-linked
   const [originCode, setOriginCode] = useState<string>(() =>
-    ORIGIN_HUBS.some((h) => h.originUnlocode === initialOrigin) ? initialOrigin : '',
+    initialOrigin === 'ALL' || ORIGIN_HUBS.some((h) => h.originUnlocode === initialOrigin)
+      ? initialOrigin
+      : '',
   );
   const [destinationInput, setDestinationInput] = useState<string>(initialDest);
   const [selectedDestinationCity, setSelectedDestinationCity] = useState<string>(initialDest);
   const [destDropdownOpen, setDestDropdownOpen] = useState(false);
   const [activeDestIdx, setActiveDestIdx] = useState(-1);
+  const [modeFilter, setModeFilter] = useState<string>('');
+  const [carrierFilter, setCarrierFilter] = useState<string>('');
 
   // Mobile 2-stage bottom sheet state (< 640px): starts collapsed so map is immediately visible
   const [mobileSheetOpen, setMobileSheetOpen] = useState(false);
@@ -95,24 +128,83 @@ function RouteDashboardInner() {
 
   // Progressive route controls (shown once Origin & Destination are filled)
   const [weightKg, setWeightKg] = useState<number>(() =>
-    Number.isFinite(initialWeight) && initialWeight > 0 ? initialWeight : 150,
+    Number.isFinite(initialWeight) && initialWeight >= MIN_SHIPPING_WEIGHT_KG ? initialWeight : 150,
   );
   const [weightDraft, setWeightDraft] = useState<string>(() =>
-    String(Number.isFinite(initialWeight) && initialWeight > 0 ? initialWeight : 150),
+    String(
+      Number.isFinite(initialWeight) && initialWeight >= MIN_SHIPPING_WEIGHT_KG
+        ? initialWeight
+        : 150,
+    ),
   );
+  const [lengthDraft, setLengthDraft] = useState<string>('');
+  const [widthDraft, setWidthDraft] = useState<string>('');
+  const [heightDraft, setHeightDraft] = useState<string>('');
+  const [cargoType, setCargoType] = useState<'regular' | 'coldchain'>('regular');
+  const [commodityId, setCommodityId] = useState<string>(COLD_CHAIN_COMMODITIES[0]?.commodityId ?? 'CM01');
+
   const [sortBy, setSortBy] = useState<'cheapest' | 'fastest'>('cheapest');
   const [selectedRecordId, setSelectedRecordId] = useState<string>('');
   const [detailsDrawerOpen, setDetailsDrawerOpen] = useState(false);
 
+  // Compare Side-by-Side (2-4 routes)
+  const [compareIds, setCompareIds] = useState<string[]>([]);
+  const [compareOpen, setCompareOpen] = useState(false);
+
+  // Saved Searches & Calculation History
+  const [savedSearches, setSavedSearches] = useState<SavedSearchItem[]>([]);
+  const [historyItems, setHistoryItems] = useState<CalculationHistoryItem[]>([]);
+  const [savedDrawerOpen, setSavedDrawerOpen] = useState(false);
+  const [savePromptOpen, setSavePromptOpen] = useState(false);
+  const [saveLabelDraft, setSaveLabelDraft] = useState('');
+  const [saveFeedback, setSaveFeedback] = useState<string | null>(null);
+  const lastHistorySigRef = useRef<string>('');
+
   const destContainerRef = useRef<HTMLDivElement | null>(null);
   const originSelectRef = useRef<HTMLSelectElement | null>(null);
 
-  // Sync draft when slider/preset updates weightKg
   const commitWeight = (next: number) => {
     const clamped = Math.max(1, Math.min(30000, Math.round(next)));
     setWeightKg(clamped);
     setWeightDraft(String(clamped));
   };
+
+  const parsedWeightNum = Number(weightDraft);
+  const isWeightValid =
+    weightDraft.trim() !== '' &&
+    Number.isFinite(parsedWeightNum) &&
+    parsedWeightNum >= MIN_SHIPPING_WEIGHT_KG;
+  const effectiveWeightKg = isWeightValid ? Math.min(30000, Math.round(parsedWeightNum)) : weightKg;
+
+  const parsedDims = useMemo(
+    () => parseDimensions(lengthDraft, widthDraft, heightDraft),
+    [lengthDraft, widthDraft, heightDraft],
+  );
+
+  const activeCommodity = useMemo(
+    () =>
+      cargoType === 'coldchain'
+        ? COLD_CHAIN_COMMODITIES.find((c) => c.commodityId === commodityId) ?? COLD_CHAIN_COMMODITIES[0]
+        : null,
+    [cargoType, commodityId],
+  );
+
+  // Load saved searches & history when user changes
+  useEffect(() => {
+    if (!user) return;
+    let active = true;
+    Promise.all([
+      fetchSavedSearches(user.username, backendMode),
+      fetchCalculationHistory(user.username, backendMode),
+    ]).then(([saved, hist]) => {
+      if (!active) return;
+      setSavedSearches(saved);
+      setHistoryItems(hist);
+    });
+    return () => {
+      active = false;
+    };
+  }, [user, backendMode]);
 
   // Close destination dropdown when clicking outside
   useEffect(() => {
@@ -149,30 +241,43 @@ function RouteDashboardInner() {
     );
   }, [destinationInput]);
 
-  // Matched shipment records for current origin & destination
+  // Matched shipment records for current origin, destination, and optional filters
   const matchedRecords = useMemo(() => {
-    if (!originCode || !selectedDestinationCity) return [];
+    if (!originCode || !selectedDestinationCity || !isWeightValid || !parsedDims.valid) return [];
     const targetLower = selectedDestinationCity.trim().toLowerCase();
 
-    const exact = SHIPMENT_RECORDS.filter(
-      (r) =>
-        r.originUnlocode === originCode &&
-        r.destinationCityRaw.toLowerCase() === targetLower,
-    );
+    const exact = SHIPMENT_RECORDS.filter((r) => {
+      if (originCode !== 'ALL' && r.originUnlocode !== originCode) return false;
+      if (r.destinationCityRaw.toLowerCase() !== targetLower) return false;
+      if (modeFilter && r.transportMode !== modeFilter) return false;
+      if (carrierFilter && r.carrierId !== carrierFilter) return false;
+      return true;
+    });
 
     const list = exact.slice();
     list.sort((a, b) => {
       if (sortBy === 'fastest') {
-        const d = parseLeadTimeDays(a.leadTimeRaw).avgDays - parseLeadTimeDays(b.leadTimeRaw).avgDays;
-        if (d !== 0) return d;
+        const ltA = parseLeadTimeStrict(a.leadTimeRaw)?.minDays ?? 9999;
+        const ltB = parseLeadTimeStrict(b.leadTimeRaw)?.minDays ?? 9999;
+        if (ltA !== ltB) return ltA - ltB;
       }
       return (
-        computeTariffEstimate(a, weightKg).totalEstimateIdr -
-        computeTariffEstimate(b, weightKg).totalEstimateIdr
+        computeFullTariffEstimate(a, effectiveWeightKg, parsedDims.dimensions).totalEstimateIdr -
+        computeFullTariffEstimate(b, effectiveWeightKg, parsedDims.dimensions).totalEstimateIdr
       );
     });
     return list;
-  }, [originCode, selectedDestinationCity, sortBy, weightKg]);
+  }, [
+    originCode,
+    selectedDestinationCity,
+    isWeightValid,
+    parsedDims.valid,
+    parsedDims.dimensions,
+    modeFilter,
+    carrierFilter,
+    sortBy,
+    effectiveWeightKg,
+  ]);
 
   const alternativeOriginsForDest = useMemo(() => {
     if (!selectedDestinationCity || matchedRecords.length > 0) return [];
@@ -196,7 +301,12 @@ function RouteDashboardInner() {
 
   const routeActive = Boolean(originCode && selectedDestinationCity);
 
-  const activeOriginHub = originCode ? getOriginHubByCode(originCode) ?? null : null;
+  const activeOriginHub =
+    originCode && originCode !== 'ALL'
+      ? getOriginHubByCode(originCode) ?? null
+      : activeRecord
+        ? getOriginHubByCode(activeRecord.originUnlocode) ?? null
+        : null;
   const activeDestHub = useMemo(() => {
     if (activeRecord) return getHubById(activeRecord.destinationHubId) ?? null;
     if (!selectedDestinationCity) return null;
@@ -213,7 +323,22 @@ function RouteDashboardInner() {
     );
   }, [activeOriginHub, activeDestHub]);
 
-  const activeEstimate = activeRecord ? computeTariffEstimate(activeRecord, weightKg) : null;
+  const activeEstimate =
+    activeRecord && isWeightValid && parsedDims.valid
+      ? computeFullTariffEstimate(activeRecord, effectiveWeightKg, parsedDims.dimensions)
+      : null;
+  const activeEquipmentRec =
+    activeRecord && activeEstimate
+      ? recommendEquipmentForRecord(
+          activeRecord.transportMode,
+          effectiveWeightKg,
+          activeEstimate.volumeM3,
+        )
+      : null;
+  const activeLeadTime = activeRecord ? parseLeadTimeStrict(activeRecord.leadTimeRaw) : null;
+  const activeUpdatedAt = activeRecord
+    ? formatUpdatedAt((activeRecord as { scrapedAt?: string }).scrapedAt)
+    : null;
   const activeCarrier = activeRecord ? getCarrierById(activeRecord.carrierId) ?? null : null;
   const activeWarehouses = activeRecord ? getWarehousesForShipment(activeRecord) : null;
   const activeAlliances = activeCarrier
@@ -228,6 +353,55 @@ function RouteDashboardInner() {
   const compatibleColdChain = activeRecord
     ? COLD_CHAIN_COMMODITIES.filter((c) => c.compatibleModes.includes(activeRecord.transportMode))
     : [];
+
+  // Record calculation history automatically (debounced & deduplicated)
+  useEffect(() => {
+    if (!user || !routeActive || !isWeightValid || !parsedDims.valid || !activeRecord || !activeEstimate) {
+      return;
+    }
+    const sig = `${originCode}|${selectedDestinationCity}|${effectiveWeightKg}|${lengthDraft}|${widthDraft}|${heightDraft}|${cargoType}|${commodityId}|${activeRecord.recordId}`;
+    if (lastHistorySigRef.current === sig) return;
+
+    const timer = setTimeout(() => {
+      lastHistorySigRef.current = sig;
+      recordCalculationHistory(user.username, backendMode, {
+        originUnlocode: originCode === 'ALL' ? null : originCode,
+        destinationQuery: selectedDestinationCity,
+        weightKg: effectiveWeightKg,
+        lengthCm: parsedDims.dimensions?.lengthCm ?? null,
+        widthCm: parsedDims.dimensions?.widthCm ?? null,
+        heightCm: parsedDims.dimensions?.heightCm ?? null,
+        cargoType,
+        commodityId: cargoType === 'coldchain' ? commodityId : null,
+        selectedRecordId: activeRecord.recordId,
+        estimatedTariffIdr: activeEstimate.totalEstimateIdr,
+        billableWeightKg: activeEstimate.billableWeightKg,
+        resultCount: matchedRecords.length,
+      }).then((saved) => {
+        setHistoryItems((prev) => [saved, ...prev].slice(0, 20));
+      });
+    }, 850);
+
+    return () => clearTimeout(timer);
+  }, [
+    user,
+    backendMode,
+    routeActive,
+    isWeightValid,
+    parsedDims.valid,
+    parsedDims.dimensions,
+    originCode,
+    selectedDestinationCity,
+    effectiveWeightKg,
+    lengthDraft,
+    widthDraft,
+    heightDraft,
+    cargoType,
+    commodityId,
+    activeRecord,
+    activeEstimate,
+    matchedRecords.length,
+  ]);
 
   const applyGpsCoordinates = (lat: number, lng: number, label: string) => {
     const { originHub, distanceKm: dist } = findNearestOriginHub(lat, lng);
@@ -300,14 +474,105 @@ function RouteDashboardInner() {
     setOriginCode('');
     setDestinationInput('');
     setSelectedDestinationCity('');
+    setModeFilter('');
+    setCarrierFilter('');
     setUserLocation(null);
     setSelectedRecordId('');
     setDetailsDrawerOpen(false);
+    setCompareIds([]);
+    setCompareOpen(false);
   };
 
-  const visualizerHref = activeRecord
-    ? `/cargo-visualizer?record=${encodeURIComponent(activeRecord.recordId)}&weight=${weightKg}`
-    : '/cargo-visualizer';
+  const toggleCompareRecord = (recordId: string) => {
+    setCompareIds((prev) => {
+      if (prev.includes(recordId)) {
+        return prev.filter((id) => id !== recordId);
+      }
+      if (prev.length >= 4) return prev;
+      return [...prev, recordId];
+    });
+  };
+
+  const compareRecords = useMemo(
+    () =>
+      compareIds
+        .map((id) => SHIPMENT_RECORDS.find((r) => r.recordId === id))
+        .filter((r): r is ShipmentRecord => Boolean(r)),
+    [compareIds],
+  );
+
+  const handleSaveSearch = async () => {
+    if (!user || !selectedDestinationCity || !isWeightValid || !parsedDims.valid) return;
+    const saved = await createSavedSearch(user.username, backendMode, {
+      label: saveLabelDraft.trim() || null,
+      originUnlocode: originCode === 'ALL' ? null : originCode || null,
+      destinationQuery: selectedDestinationCity,
+      weightKg: effectiveWeightKg,
+      lengthCm: parsedDims.dimensions?.lengthCm ?? null,
+      widthCm: parsedDims.dimensions?.widthCm ?? null,
+      heightCm: parsedDims.dimensions?.heightCm ?? null,
+      cargoType,
+      commodityId: cargoType === 'coldchain' ? commodityId : null,
+      transportMode: modeFilter || null,
+      carrierId: carrierFilter || null,
+    });
+    setSavedSearches((prev) => [saved, ...prev]);
+    setSaveLabelDraft('');
+    setSavePromptOpen(false);
+    setSaveFeedback('Pencarian disimpan.');
+    setTimeout(() => setSaveFeedback(null), 2500);
+  };
+
+  const handleDeleteSaved = async (searchId: number) => {
+    if (!user) return;
+    await deleteSavedSearch(user.username, backendMode, searchId);
+    setSavedSearches((prev) => prev.filter((s) => s.search_id !== searchId));
+  };
+
+  const applySavedOrHistory = (item: {
+    origin_unlocode: string | null;
+    destination_query: string;
+    weight_kg: number;
+    length_cm: number | null;
+    width_cm: number | null;
+    height_cm: number | null;
+    cargo_type: 'regular' | 'coldchain';
+    commodity_id: string | null;
+    transport_mode?: string | null;
+    carrier_id?: string | null;
+    selected_record_id?: string | null;
+  }) => {
+    setOriginCode(item.origin_unlocode || 'ALL');
+    setDestinationInput(item.destination_query);
+    setSelectedDestinationCity(item.destination_query);
+    commitWeight(item.weight_kg);
+    setLengthDraft(item.length_cm ? String(item.length_cm) : '');
+    setWidthDraft(item.width_cm ? String(item.width_cm) : '');
+    setHeightDraft(item.height_cm ? String(item.height_cm) : '');
+    setCargoType(item.cargo_type);
+    if (item.commodity_id) setCommodityId(item.commodity_id);
+    setModeFilter(item.transport_mode ?? '');
+    setCarrierFilter(item.carrier_id ?? '');
+    if (item.selected_record_id) setSelectedRecordId(item.selected_record_id);
+    setSavedDrawerOpen(false);
+  };
+
+  const buildVisualizerHref = (rec: ShipmentRecord | null, specId?: string) => {
+    if (!rec) return '/cargo-visualizer';
+    const params = new URLSearchParams({
+      record: rec.recordId,
+      weight: String(effectiveWeightKg),
+    });
+    if (specId) params.set('spec', specId);
+    if (parsedDims.dimensions) {
+      params.set('length', String(parsedDims.dimensions.lengthCm));
+      params.set('width', String(parsedDims.dimensions.widthCm));
+      params.set('height', String(parsedDims.dimensions.heightCm));
+    }
+    return `/cargo-visualizer?${params.toString()}`;
+  };
+
+  const visualizerHref = buildVisualizerHref(activeRecord, activeEquipmentRec?.spec.specId);
 
   const activeDestCode = activeDestHub ? activeDestHub.id.replace('HUB-', '') : 'DST';
 
@@ -320,11 +585,25 @@ function RouteDashboardInner() {
             Cek Rute &amp; Tarif Kargo
           </h1>
           <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => setSavedDrawerOpen(true)}
+              className="inline-flex min-h-[32px] items-center gap-1 rounded-md border border-[#dcd5c7] bg-[#f8f6f1] px-2 py-1 text-[11px] font-semibold text-[#183153] transition hover:border-[#183153] hover:bg-white"
+              title="Pencarian Tersimpan & Riwayat"
+            >
+              <History className="h-3.5 w-3.5 text-[#0e7490]" />
+              <span>Riwayat</span>
+              {(savedSearches.length > 0 || historyItems.length > 0) && (
+                <span className="rounded bg-[#183153] px-1 font-mono text-[10px] text-white">
+                  {savedSearches.length + historyItems.length}
+                </span>
+              )}
+            </button>
             {(originCode || selectedDestinationCity) && (
               <button
                 type="button"
                 onClick={handleClearRoute}
-                className="inline-flex min-h-[32px] items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium text-[#505e6c] transition hover:bg-[#f1ede4] hover:text-[#182534]"
+                className="inline-flex min-h-[32px] items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-[#505e6c] transition hover:bg-[#f1ede4] hover:text-[#182534]"
               >
                 <X className="h-3.5 w-3.5" />
                 Reset
@@ -375,6 +654,7 @@ function RouteDashboardInner() {
                 className="w-full appearance-none rounded-lg border border-[#d6cfc2] bg-[#faf9f6] py-2 pl-9 pr-8 text-sm font-medium text-[#182534] transition focus:border-[#183153] focus:bg-white focus:outline-none"
               >
                 <option value="">Pilih kota / hub asal pengiriman...</option>
+                <option value="ALL">Semua Hub Asal (Bandingkan Lintas Hub)</option>
                 {ORIGIN_HUBS.map((oh) => (
                   <option key={oh.originUnlocode} value={oh.originUnlocode}>
                     {oh.originCity} ({oh.originUnlocode}) — {oh.hubName}
@@ -384,12 +664,27 @@ function RouteDashboardInner() {
               <ChevronDown className="pointer-events-none absolute right-2.5 top-2.5 h-4 w-4 text-[#505e6c]" />
             </div>
 
-            {/* 4 Quick Origin Hub Chips */}
+            {/* 4 Quick Origin Hub Chips + Semua Hub */}
             <div
-              className="mt-1.5 grid grid-cols-4 gap-1.5"
+              className="mt-1.5 grid grid-cols-5 gap-1"
               role="group"
-              aria-label="Pilih cepat 4 hub asal"
+              aria-label="Pilih cepat hub asal"
             >
+              <button
+                type="button"
+                aria-pressed={originCode === 'ALL'}
+                onClick={() => {
+                  setOriginCode('ALL');
+                  setUserLocation(null);
+                }}
+                className={`min-h-[32px] rounded-md border px-1.5 py-1 text-center text-[11px] font-semibold transition ${
+                  originCode === 'ALL'
+                    ? 'border-[#183153] bg-[#183153] text-white'
+                    : 'border-[#e0d9cb] bg-[#f8f6f1] text-[#183153] hover:border-[#c44d29] hover:bg-white'
+                }`}
+              >
+                Semua
+              </button>
               {ORIGIN_HUBS.map((oh) => {
                 const active = originCode === oh.originUnlocode;
                 return (
@@ -539,6 +834,45 @@ function RouteDashboardInner() {
               </div>
             )}
           </div>
+          {/* Optional Mode & Carrier Filters */}
+          <div className="grid grid-cols-2 gap-2">
+            <div>
+              <label htmlFor="mode-filter" className="mb-1 block text-[11px] font-semibold text-[#4e5d6c]">
+                Filter Moda
+              </label>
+              <select
+                id="mode-filter"
+                value={modeFilter}
+                onChange={(e) => setModeFilter(e.target.value)}
+                className="w-full rounded-lg border border-[#d6cfc2] bg-[#faf9f6] px-2.5 py-1.5 text-xs font-medium text-[#182534] focus:border-[#183153] focus:bg-white focus:outline-none"
+              >
+                <option value="">Semua Moda (6)</option>
+                {TRANSPORT_MODES.map((m) => (
+                  <option key={m} value={m}>
+                    {m}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label htmlFor="carrier-filter" className="mb-1 block text-[11px] font-semibold text-[#4e5d6c]">
+                Filter Carrier
+              </label>
+              <select
+                id="carrier-filter"
+                value={carrierFilter}
+                onChange={(e) => setCarrierFilter(e.target.value)}
+                className="w-full rounded-lg border border-[#d6cfc2] bg-[#faf9f6] px-2.5 py-1.5 text-xs font-medium text-[#182534] focus:border-[#183153] focus:bg-white focus:outline-none"
+              >
+                <option value="">Semua Carrier (5)</option>
+                {CARRIERS.map((c) => (
+                  <option key={c.carrierId} value={c.carrierId}>
+                    {c.carrierBrand}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
         </div>
 
         {/* Inline prompt if destination picked before origin */}
@@ -584,11 +918,190 @@ function RouteDashboardInner() {
       {/* Step 2: PROGRESSIVE ROUTE RESULTS, WEIGHT RANGE & RESPONSIVE CARRIER LEDGER */}
       {routeActive && (
         <div className="flex-1 overflow-y-auto bg-[#faf9f6]">
-          {matchedRecords.length === 0 ? (
+          {/* Cargo Weight, Dimensions & Cargo Type Controls (always accessible when routeActive) */}
+          <div className="border-b border-[#e8e2d5] bg-white px-4 py-3.5">
+            <div className="flex items-center justify-between gap-2">
+              <label
+                htmlFor="cargo-weight-range"
+                className="flex items-center gap-1.5 text-xs font-semibold text-[#183153]"
+              >
+                <Scale className="h-3.5 w-3.5 text-[#b34220]" />
+                Berat Aktual (min. 50 kg)
+              </label>
+              <div className="flex items-center gap-1.5">
+                <input
+                  id="cargo-weight-number"
+                  name="cargoWeightKg"
+                  type="number"
+                  min={1}
+                  max={30000}
+                  value={weightDraft}
+                  onChange={(e) => {
+                    const raw = e.target.value;
+                    setWeightDraft(raw);
+                    const parsed = Number(raw);
+                    if (Number.isFinite(parsed) && parsed >= MIN_SHIPPING_WEIGHT_KG) {
+                      setWeightKg(Math.min(30000, Math.round(parsed)));
+                    }
+                  }}
+                  aria-label="Input berat barang dalam kilogram"
+                  className={`w-20 rounded-md border px-2 py-1 text-right font-mono text-xs font-bold tabular-nums focus:outline-none ${
+                    isWeightValid
+                      ? 'border-[#d6cfc2] bg-[#faf9f6] text-[#183153] focus:border-[#c44d29] focus:bg-white'
+                      : 'border-[#ef4444] bg-[#fef2f2] text-[#b91c1c]'
+                  }`}
+                />
+                <span className="font-mono text-xs text-[#505e6c]">kg</span>
+              </div>
+            </div>
+
+            {!isWeightValid && (
+              <div
+                role="alert"
+                className="mt-2 flex items-center gap-1.5 rounded-lg border border-[#fca5a5] bg-[#fef2f2] px-2.5 py-2 text-xs font-semibold text-[#b91c1c]"
+              >
+                <ShieldAlert className="h-4 w-4 shrink-0" />
+                <span>{MIN_WEIGHT_ERROR_MSG}</span>
+              </div>
+            )}
+
+            <input
+              id="cargo-weight-range"
+              type="range"
+              min={50}
+              max={5000}
+              step={10}
+              value={Math.min(5000, Math.max(50, effectiveWeightKg))}
+              onChange={(e) => commitWeight(Number(e.target.value))}
+              className="mt-2.5 h-2 w-full cursor-pointer accent-[#c44d29]"
+            />
+
+            <div className="mt-2 flex flex-wrap items-center gap-1.5">
+              {WEIGHT_PRESETS.map((preset) => (
+                <button
+                  key={preset}
+                  type="button"
+                  aria-pressed={effectiveWeightKg === preset && isWeightValid}
+                  onClick={() => commitWeight(preset)}
+                  className={`min-h-[28px] rounded-md border px-2.5 py-0.5 font-mono text-[11px] font-medium tabular-nums transition ${
+                    effectiveWeightKg === preset && isWeightValid
+                      ? 'border-[#183153] bg-[#183153] text-white'
+                      : 'border-[#e0d9cb] bg-[#f8f6f1] text-[#4e5d6c] hover:border-[#183153]'
+                  }`}
+                >
+                  {preset >= 1000 ? `${preset / 1000} ton` : `${preset} kg`}
+                </button>
+              ))}
+            </div>
+
+            {/* Optional Dimensions (p x l x t cm) */}
+            <div className="mt-3 border-t border-[#f0ebe0] pt-2.5">
+              <div className="flex items-center justify-between text-[11px] font-semibold text-[#4e5d6c]">
+                <span>Dimensi Kemasan (opsional, cm)</span>
+                {parsedDims.dimensions && (
+                  <span className="font-mono text-[#0e7490]">
+                    {((parsedDims.dimensions.lengthCm * parsedDims.dimensions.widthCm * parsedDims.dimensions.heightCm) / 1_000_000).toFixed(2)} m³
+                  </span>
+                )}
+              </div>
+              <div className="mt-1.5 grid grid-cols-3 gap-1.5">
+                <input
+                  type="number"
+                  min={1}
+                  placeholder="P (cm)"
+                  value={lengthDraft}
+                  onChange={(e) => setLengthDraft(e.target.value)}
+                  aria-label="Panjang kemasan dalam cm"
+                  className="rounded-md border border-[#d6cfc2] bg-[#faf9f6] px-2 py-1 font-mono text-xs text-[#182534] placeholder:text-[#6b7885] focus:border-[#183153] focus:bg-white focus:outline-none"
+                />
+                <input
+                  type="number"
+                  min={1}
+                  placeholder="L (cm)"
+                  value={widthDraft}
+                  onChange={(e) => setWidthDraft(e.target.value)}
+                  aria-label="Lebar kemasan dalam cm"
+                  className="rounded-md border border-[#d6cfc2] bg-[#faf9f6] px-2 py-1 font-mono text-xs text-[#182534] placeholder:text-[#6b7885] focus:border-[#183153] focus:bg-white focus:outline-none"
+                />
+                <input
+                  type="number"
+                  min={1}
+                  placeholder="T (cm)"
+                  value={heightDraft}
+                  onChange={(e) => setHeightDraft(e.target.value)}
+                  aria-label="Tinggi kemasan dalam cm"
+                  className="rounded-md border border-[#d6cfc2] bg-[#faf9f6] px-2 py-1 font-mono text-xs text-[#182534] placeholder:text-[#6b7885] focus:border-[#183153] focus:bg-white focus:outline-none"
+                />
+              </div>
+              {parsedDims.partialError && (
+                <p className="mt-1 text-[11px] font-medium text-[#b91c1c]">{parsedDims.partialError}</p>
+              )}
+            </div>
+
+            {/* Cargo Type: Regular vs Cold-Chain */}
+            <div className="mt-3 border-t border-[#f0ebe0] pt-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-semibold text-[#4e5d6c]">Jenis Muatan</span>
+                <div className="inline-flex rounded-md border border-[#dcd5c7] bg-[#f8f6f1] p-0.5 text-[11px]">
+                  <button
+                    type="button"
+                    onClick={() => setCargoType('regular')}
+                    className={`rounded px-2.5 py-0.5 font-semibold transition ${
+                      cargoType === 'regular' ? 'bg-[#183153] text-white' : 'text-[#4e5d6c]'
+                    }`}
+                  >
+                    Reguler
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setCargoType('coldchain')}
+                    className={`inline-flex items-center gap-1 rounded px-2.5 py-0.5 font-semibold transition ${
+                      cargoType === 'coldchain' ? 'bg-[#0e7490] text-white' : 'text-[#4e5d6c]'
+                    }`}
+                  >
+                    <Snowflake className="h-3 w-3" />
+                    Cold-Chain
+                  </button>
+                </div>
+              </div>
+
+              {cargoType === 'coldchain' && activeCommodity && (
+                <div className="mt-2 space-y-1.5 rounded-lg border border-[#b4dce7] bg-[#ecf7fa] p-2.5 text-[11px] text-[#0e7490]">
+                  <select
+                    value={commodityId}
+                    onChange={(e) => setCommodityId(e.target.value)}
+                    aria-label="Pilih komoditas rantai dingin"
+                    className="w-full rounded-md border border-[#9fd0de] bg-white px-2 py-1 text-xs font-semibold text-[#183153] focus:outline-none"
+                  >
+                    {COLD_CHAIN_COMMODITIES.map((c) => (
+                      <option key={c.commodityId} value={c.commodityId}>
+                        {c.commodityName} ({c.tempRange})
+                      </option>
+                    ))}
+                  </select>
+                  <div className="flex flex-wrap gap-x-3 gap-y-0.5 font-mono text-[10px] text-[#183153]">
+                    <span>Suhu: {activeCommodity.tempRange}</span>
+                    <span>RH: {activeCommodity.humidity}</span>
+                    <span>Simpan: {activeCommodity.shelfLife}</span>
+                  </div>
+                  <p className="text-[10px] text-[#4e5d6c]">
+                    Catatan: Estimasi tarif adalah tarif dasar (belum termasuk biaya reefer).
+                  </p>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {!isWeightValid || !parsedDims.valid ? (
+            <div className="p-4 text-center text-xs text-[#505e6c]">
+              Perbaiki input berat/dimensi di atas untuk menampilkan hasil estimasi tarif.
+            </div>
+          ) : matchedRecords.length === 0 ? (
             <div className="p-4">
               <div className="rounded-lg border border-[#ebd3a3] bg-[#fdf6e7] p-3.5 text-xs text-[#5c3d0c]">
                 <p className="font-semibold text-[#182534]">
-                  Belum ada rute langsung dari {activeOriginHub?.originCity} ke{' '}
+                  Belum ada rute langsung yang sesuai filter dari{' '}
+                  {originCode === 'ALL' ? 'semua hub' : activeOriginHub?.originCity} ke{' '}
                   {selectedDestinationCity}.
                 </p>
                 <p className="mt-1 text-[#4e5d6c]">
@@ -600,7 +1113,11 @@ function RouteDashboardInner() {
                       <button
                         key={alt.originUnlocode}
                         type="button"
-                        onClick={() => setOriginCode(alt.originUnlocode)}
+                        onClick={() => {
+                          setOriginCode(alt.originUnlocode);
+                          setModeFilter('');
+                          setCarrierFilter('');
+                        }}
                         className="inline-flex min-h-[34px] items-center gap-1 rounded-md bg-[#183153] px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-[#c44d29]"
                       >
                         Pindah ke {alt.originCity} ({alt.originUnlocode})
@@ -612,9 +1129,10 @@ function RouteDashboardInner() {
             </div>
           ) : (
             activeRecord &&
-            activeEstimate && (
+            activeEstimate &&
+            activeEquipmentRec && (
               <div className="divide-y divide-[#e8e2d5]">
-                {/* Corridor Stamp Summary Strip (flat tonal band, zero nested card box) */}
+                {/* Corridor Stamp Summary Strip */}
                 <div className="bg-white px-4 py-3.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
@@ -643,109 +1161,120 @@ function RouteDashboardInner() {
                   <div className="mt-3 grid grid-cols-2 gap-3 rounded-lg bg-[#f8f6f1] px-3 py-2.5">
                     <div>
                       <span className="block text-[11px] font-medium text-[#505e6c]">
-                        Estimasi Biaya ({activeEstimate.chargeableWeightKg} kg)
+                        Tarif Door-to-Door ({activeEstimate.billableWeightKg} kg)
                       </span>
                       <span className="mt-0.5 block font-mono text-lg font-bold text-[#183153] tabular-nums">
                         {formatIdr(activeEstimate.totalEstimateIdr)}
                       </span>
+                      <span className="mt-0.5 block font-mono text-[10px] text-[#505e6c]">
+                        {formatIdr(activeEstimate.tariffPerKgIdr)}/kg · Min. {activeEstimate.minWeightKg} kg
+                      </span>
                     </div>
                     <div className="border-l border-[#dcd5c7] pl-3">
                       <span className="block text-[11px] font-medium text-[#505e6c]">
-                        Estimasi Waktu
+                        Estimasi Lead Time
                       </span>
                       <span className="mt-0.5 flex items-center gap-1.5 font-mono text-sm font-bold text-[#182534] tabular-nums">
                         <Clock className="h-3.5 w-3.5 text-[#b34220]" />
-                        {activeRecord.leadTimeRaw}
+                        {activeLeadTime ? activeLeadTime.display : DATA_UNAVAILABLE}
                       </span>
                       <span className="mt-0.5 block truncate text-[11px] text-[#4e5d6c]">
                         {activeCarrier?.carrierBrand}
                       </span>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Cargo Weight Range Control */}
-                <div className="bg-white px-4 py-3.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <label
-                      htmlFor="cargo-weight-range"
-                      className="flex items-center gap-1.5 text-xs font-semibold text-[#183153]"
-                    >
-                      <Scale className="h-3.5 w-3.5 text-[#b34220]" />
-                      Berat Barang (kg)
-                    </label>
-                    <div className="flex items-center gap-1.5">
-                      <input
-                        id="cargo-weight-number"
-                        name="cargoWeightKg"
-                        type="number"
-                        min={1}
-                        max={30000}
-                        value={weightDraft}
-                        onChange={(e) => {
-                          const raw = e.target.value;
-                          setWeightDraft(raw);
-                          const parsed = Number(raw);
-                          if (Number.isFinite(parsed) && parsed >= 1) {
-                            setWeightKg(Math.min(30000, Math.round(parsed)));
-                          }
-                        }}
-                        onBlur={() => {
-                          const parsed = Number(weightDraft);
-                          commitWeight(Number.isFinite(parsed) && parsed >= 1 ? parsed : weightKg);
-                        }}
-                        aria-label="Input berat barang dalam kilogram"
-                        className="w-20 rounded-md border border-[#d6cfc2] bg-[#faf9f6] px-2 py-1 text-right font-mono text-xs font-bold text-[#183153] tabular-nums focus:border-[#c44d29] focus:bg-white focus:outline-none"
-                      />
-                      <span className="font-mono text-xs text-[#505e6c]">kg</span>
+                      {activeUpdatedAt && (
+                        <span className="mt-0.5 block font-mono text-[10px] text-[#6b7885]">
+                          {activeUpdatedAt.label}
+                        </span>
+                      )}
                     </div>
                   </div>
 
-                  <input
-                    id="cargo-weight-range"
-                    type="range"
-                    min={10}
-                    max={5000}
-                    step={10}
-                    value={Math.min(5000, weightKg)}
-                    onChange={(e) => commitWeight(Number(e.target.value))}
-                    className="mt-2.5 h-2 w-full cursor-pointer accent-[#c44d29]"
-                  />
-
-                  <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                    {WEIGHT_PRESETS.map((preset) => (
-                      <button
-                        key={preset}
-                        type="button"
-                        aria-pressed={weightKg === preset}
-                        onClick={() => commitWeight(preset)}
-                        className={`min-h-[28px] rounded-md border px-2.5 py-0.5 font-mono text-[11px] font-medium tabular-nums transition ${
-                          weightKg === preset
-                            ? 'border-[#183153] bg-[#183153] text-white'
-                            : 'border-[#e0d9cb] bg-[#f8f6f1] text-[#4e5d6c] hover:border-[#183153]'
-                        }`}
-                      >
-                        {preset >= 1000 ? `${preset / 1000} ton` : `${preset} kg`}
-                      </button>
-                    ))}
-                  </div>
-
-                  <p className="mt-2.5 flex flex-wrap items-center justify-between gap-1 text-[11px] text-[#4e5d6c]">
-                    <span className="font-mono tabular-nums">
-                      Rumus: {formatIdr(activeRecord.tariffIdrParsed)}/kg ×{' '}
-                      {activeEstimate.chargeableWeightKg} kg
-                    </span>
-                    {activeEstimate.minWeightApplied && (
-                      <span className="rounded bg-[#fdf6e7] px-1.5 py-0.5 font-semibold text-[#855206]">
-                        Min. {activeRecord.minWeightKg} kg berlaku
+                  {/* Transparansi Perhitungan & Rekomendasi Kontainer/ULD */}
+                  <div className="mt-2.5 space-y-1.5 text-[11px]">
+                    <div className="flex flex-wrap items-center justify-between gap-1 text-[#4e5d6c]">
+                      <span className="font-mono">
+                        Rumus: {formatIdr(activeEstimate.tariffPerKgIdr)} × {activeEstimate.billableWeightKg} kg
+                        {activeEstimate.volumetricWeightKg !== null
+                          ? ` (Vol: ${activeEstimate.volumetricWeightKg} kg)`
+                          : ''}
                       </span>
-                    )}
-                  </p>
+                      {activeEstimate.minWeightApplied && (
+                        <span className="rounded bg-[#fdf6e7] px-1.5 py-0.5 font-semibold text-[#855206]">
+                          Ditagih min. {activeEstimate.minWeightKg} kg
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="rounded-md border border-[#e3dccf] bg-[#faf9f6] px-2.5 py-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-semibold text-[#183153]">
+                          Rekomendasi: {activeEquipmentRec.spec.equipmentType}
+                        </span>
+                        <span className="rounded bg-[#183153] px-1.5 py-0.5 font-mono text-[10px] text-white">
+                          {activeEquipmentRec.statusLabel}
+                        </span>
+                      </div>
+                      <div className="mt-0.5 text-[10px] text-[#505e6c]">
+                        Kapasitas: {activeEquipmentRec.spec.capacityM3} m³
+                        {activeEquipmentRec.utilizationPct !== null
+                          ? ` · Utilisasi ${activeEquipmentRec.utilizationPct}%`
+                          : ''}
+                      </div>
+                      {activeEquipmentRec.note && (
+                        <div className="mt-0.5 text-[10px] text-[#855206]">
+                          {activeEquipmentRec.note}
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Save Search Bar */}
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                      {!savePromptOpen ? (
+                        <button
+                          type="button"
+                          onClick={() => setSavePromptOpen(true)}
+                          className="inline-flex items-center gap-1 rounded-md border border-[#d6cfc2] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#183153] hover:border-[#c44d29] hover:text-[#c44d29]"
+                        >
+                          <Bookmark className="h-3.5 w-3.5" />
+                          Simpan Pencarian
+                        </button>
+                      ) : (
+                        <div className="flex w-full items-center gap-1.5">
+                          <input
+                            type="text"
+                            value={saveLabelDraft}
+                            onChange={(e) => setSaveLabelDraft(e.target.value)}
+                            placeholder="Label opsional (mis. Mesin 250kg)"
+                            className="flex-1 rounded-md border border-[#d6cfc2] bg-white px-2 py-1 text-xs text-[#182534] focus:border-[#183153] focus:outline-none"
+                          />
+                          <button
+                            type="button"
+                            onClick={handleSaveSearch}
+                            className="rounded-md bg-[#183153] px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-[#c44d29]"
+                          >
+                            Simpan
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setSavePromptOpen(false)}
+                            className="rounded-md px-2 py-1 text-[11px] text-[#505e6c] hover:bg-[#f1ede4]"
+                          >
+                            Batal
+                          </button>
+                        </div>
+                      )}
+                      {saveFeedback && (
+                        <span className="text-[11px] font-semibold text-[#1f7a4c]">
+                          {saveFeedback}
+                        </span>
+                      )}
+                    </div>
+                  </div>
                 </div>
 
-                {/* Responsive Carrier & Mode Comparison (2-row stacked on < 640px; fixed-column on sm+) */}
+                {/* Carrier & Mode Comparison List */}
                 <div className="bg-[#faf9f6] px-4 py-3.5">
-                  <div className="mb-2 flex items-center justify-between">
+                  <div className="mb-2 flex items-center justify-between gap-2">
                     <h2 className="text-xs font-bold text-[#183153]">
                       Pilihan Ekspedisi &amp; Moda ({matchedRecords.length})
                     </h2>
@@ -781,48 +1310,86 @@ function RouteDashboardInner() {
                     </div>
                   </div>
 
-                  <div className="-mx-4 border-y border-[#ebe6da] bg-white">
-                    {/* Desktop/Tablet Fixed-Column Header Strip */}
-                    <div className="hidden grid-cols-[minmax(0,1fr)_82px_54px_92px] items-center gap-1.5 border-b border-[#ebe6da] bg-[#f8f6f1] px-4 py-2 text-[11px] font-bold uppercase tracking-wide text-[#505e6c] sm:grid">
-                      <span>Carrier</span>
-                      <span>Moda</span>
-                      <span>Hari</span>
-                      <span className="text-right">Total</span>
+                  {/* Compare Floating Action Bar */}
+                  {compareIds.length > 0 && (
+                    <div className="mb-2 flex items-center justify-between gap-2 rounded-lg border border-[#183153] bg-[#183153] px-3 py-2 text-xs text-white">
+                      <span className="font-medium">
+                        {compareIds.length}/4 rute dipilih untuk dibandingkan
+                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setCompareIds([])}
+                          className="rounded px-2 py-1 text-[11px] text-[#b7c7d9] hover:text-white"
+                        >
+                          Bersihkan
+                        </button>
+                        <button
+                          type="button"
+                          disabled={compareIds.length < 2}
+                          onClick={() => setCompareOpen(true)}
+                          className="inline-flex items-center gap-1 rounded-md bg-[#c44d29] px-2.5 py-1 text-[11px] font-semibold text-white transition hover:bg-[#a93f1f] disabled:opacity-50"
+                        >
+                          <GitCompare className="h-3.5 w-3.5" />
+                          Bandingkan
+                        </button>
+                      </div>
                     </div>
+                  )}
 
+                  <div className="-mx-4 border-y border-[#ebe6da] bg-white">
                     <div className="divide-y divide-[#ebe6da]">
                       {matchedRecords.map((rec) => {
-                        const est = computeTariffEstimate(rec, weightKg);
+                        const est = computeFullTariffEstimate(
+                          rec,
+                          effectiveWeightKg,
+                          parsedDims.dimensions,
+                        );
+                        const lead = parseLeadTimeStrict(rec.leadTimeRaw);
+                        const eq = recommendEquipmentForRecord(
+                          rec.transportMode,
+                          effectiveWeightKg,
+                          est.volumeM3,
+                        );
+                        const updated = formatUpdatedAt((rec as { scrapedAt?: string }).scrapedAt);
+                        const coldWarn = evaluateColdChainWarning(activeCommodity, lead);
                         const carrier = getCarrierById(rec.carrierId);
                         const modeStyle = getModePalette(rec.transportMode);
                         const isSelected = activeRecord.recordId === rec.recordId;
+                        const isCompared = compareIds.includes(rec.recordId);
 
                         return (
-                          <button
+                          <div
                             key={rec.recordId}
-                            type="button"
-                            aria-pressed={isSelected}
-                            onClick={() => setSelectedRecordId(rec.recordId)}
-                            className={`w-full px-4 py-2.5 text-left transition ${
+                            className={`px-4 py-3 transition ${
                               isSelected
                                 ? 'bg-[#fef6f3] ring-1 ring-inset ring-[#c44d29]'
                                 : 'hover:bg-[#f8f6f1]'
                             }`}
                           >
-                            {/* Mobile (< 640px): Clean 2-Row Stacked Ledger — zero crushed columns */}
-                            <div className="flex flex-col gap-1.5 sm:hidden">
-                              <div className="flex items-baseline justify-between gap-2">
-                                <span className="text-[13px] font-bold text-[#182534]">
-                                  {carrier?.carrierBrand}
-                                </span>
-                                <span className="shrink-0 font-mono text-[13px] font-bold text-[#183153] tabular-nums">
-                                  {formatIdr(est.totalEstimateIdr)}
-                                </span>
-                              </div>
-                              <div className="flex flex-wrap items-center justify-between gap-2">
-                                <div className="flex items-center gap-2">
+                            <div className="flex items-start justify-between gap-2">
+                              <button
+                                type="button"
+                                onClick={() => setSelectedRecordId(rec.recordId)}
+                                className="min-w-0 flex-1 text-left"
+                              >
+                                <div className="flex items-baseline justify-between gap-2">
+                                  <span className="text-xs font-bold text-[#182534]">
+                                    {carrier?.carrierBrand}
+                                    {originCode === 'ALL' && (
+                                      <span className="ml-1.5 font-mono text-[10px] font-semibold text-[#b34220]">
+                                        ({rec.originUnlocode})
+                                      </span>
+                                    )}
+                                  </span>
+                                  <span className="shrink-0 font-mono text-xs font-bold text-[#183153] tabular-nums">
+                                    {formatIdr(est.totalEstimateIdr)}
+                                  </span>
+                                </div>
+
+                                <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px]">
                                   <span
-                                    className="inline-block rounded px-2 py-0.5 text-[11px] font-semibold"
+                                    className="rounded px-1.5 py-0.5 font-semibold"
                                     style={{
                                       backgroundColor: modeStyle.bgTint,
                                       color: modeStyle.color,
@@ -830,43 +1397,57 @@ function RouteDashboardInner() {
                                   >
                                     {modeStyle.labelShort}
                                   </span>
-                                  <span className="font-mono text-[11px] font-medium text-[#182534] tabular-nums">
-                                    {rec.leadTimeRaw.replace(' HARI', ' hari')}
+                                  <span className="font-mono text-[#505e6c]">
+                                    {formatIdr(est.tariffPerKgIdr)}/kg
                                   </span>
+                                  <span className="text-[#9fb3c8]">·</span>
+                                  <span className="font-mono text-[#182534]">
+                                    {lead ? lead.display : DATA_UNAVAILABLE}
+                                  </span>
+                                  <span className="text-[#9fb3c8]">·</span>
+                                  <span className="text-[#505e6c]">Min {est.minWeightKg} kg</span>
                                 </div>
-                                <span className="font-mono text-[11px] text-[#505e6c] tabular-nums">
-                                  {formatIdr(rec.tariffIdrParsed)}/kg
-                                </span>
-                              </div>
-                            </div>
 
-                            {/* Desktop / Tablet (sm+): Crisp Fixed-Column Schedule */}
-                            <div className="hidden grid-cols-[minmax(0,1fr)_82px_54px_92px] items-center gap-1.5 sm:grid">
-                              <div className="min-w-0">
-                                <div className="text-xs font-bold leading-snug text-[#182534]">
-                                  {carrier?.carrierBrand}
+                                <div className="mt-1 flex flex-wrap items-center justify-between gap-1 text-[10px] text-[#505e6c]">
+                                  <span>
+                                    {eq.spec.equipmentType} ({eq.statusLabel})
+                                  </span>
+                                  <span className="font-mono">{updated.label}</span>
                                 </div>
-                                <div className="font-mono text-[11px] text-[#505e6c] tabular-nums">
-                                  {formatIdr(rec.tariffIdrParsed)}/kg
-                                </div>
-                              </div>
-                              <span
-                                className="inline-block truncate rounded px-1.5 py-0.5 text-center text-[11px] font-semibold"
-                                style={{
-                                  backgroundColor: modeStyle.bgTint,
-                                  color: modeStyle.color,
-                                }}
+
+                                {est.minWeightApplied && (
+                                  <span className="mt-1 inline-block rounded bg-[#fdf6e7] px-1.5 py-0.5 text-[10px] font-semibold text-[#855206]">
+                                    Ditagih min. {est.minWeightKg} kg
+                                  </span>
+                                )}
+
+                                {coldWarn.warning && coldWarn.message && (
+                                  <div className="mt-1 rounded bg-[#fef2f2] px-2 py-1 text-[10px] font-medium text-[#b91c1c]">
+                                    {coldWarn.message}
+                                  </div>
+                                )}
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={() => toggleCompareRecord(rec.recordId)}
+                                aria-pressed={isCompared}
+                                disabled={!isCompared && compareIds.length >= 4}
+                                title="Pilih untuk Compare Side-by-Side (maks. 4)"
+                                className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-md border transition ${
+                                  isCompared
+                                    ? 'border-[#183153] bg-[#183153] text-white'
+                                    : 'border-[#d6cfc2] bg-white text-[#505e6c] hover:border-[#183153]'
+                                } disabled:opacity-40`}
                               >
-                                {modeStyle.labelShort}
-                              </span>
-                              <span className="font-mono text-[11px] font-medium text-[#182534] tabular-nums">
-                                {rec.leadTimeRaw.replace(' HARI', ' hr')}
-                              </span>
-                              <span className="text-right font-mono text-xs font-bold text-[#183153] tabular-nums">
-                                {formatIdr(est.totalEstimateIdr)}
-                              </span>
+                                {isCompared ? (
+                                  <Check className="h-3.5 w-3.5" />
+                                ) : (
+                                  <GitCompare className="h-3.5 w-3.5" />
+                                )}
+                              </button>
                             </div>
-                          </button>
+                          </div>
                         );
                       })}
                     </div>
@@ -915,7 +1496,7 @@ function RouteDashboardInner() {
       {/* Screen-reader live region for route and tariff updates */}
       <div className="sr-only" aria-live="polite" aria-atomic="true">
         {routeActive && activeRecord && activeEstimate
-          ? `Rute ${activeOriginHub?.originCity} ke ${activeRecord.destinationCityRaw}, ${matchedRecords.length} opsi ekspedisi, estimasi ${formatIdr(activeEstimate.totalEstimateIdr)} untuk ${activeEstimate.chargeableWeightKg} kilogram.`
+          ? `Rute ${activeOriginHub?.originCity} ke ${activeRecord.destinationCityRaw}, ${matchedRecords.length} opsi ekspedisi, estimasi ${formatIdr(activeEstimate.totalEstimateIdr)} untuk ${activeEstimate.billableWeightKg} kilogram.`
           : 'Peta interaktif Nusantara Cargo siap digunakan.'}
       </div>
 
@@ -923,7 +1504,9 @@ function RouteDashboardInner() {
       <main className="relative flex-1 overflow-hidden">
         {/* Full-bleed MapLibre GL JS Pos Nusantara Vector Map (isolated z-0 stacking context) */}
         <NusantaraVectorMap
-          selectedOriginCode={originCode}
+          selectedOriginCode={
+            originCode === 'ALL' ? activeRecord?.originUnlocode ?? '' : originCode
+          }
           selectedDestinationCity={selectedDestinationCity}
           selectedRecord={activeRecord}
           userLocation={userLocation}
@@ -1050,13 +1633,13 @@ function RouteDashboardInner() {
                       </span>
                       <span>·</span>
                       <span className="font-mono tabular-nums">
-                        {activeRecord.leadTimeRaw.replace(' HARI', ' hr')}
+                        {activeLeadTime ? activeLeadTime.display : DATA_UNAVAILABLE}
                       </span>
                     </div>
                     <div className="mt-0.5 font-mono text-base font-bold text-[#183153] tabular-nums">
                       {formatIdr(activeEstimate.totalEstimateIdr)}
                       <span className="ml-1.5 text-[11px] font-medium text-[#505e6c]">
-                        ({activeEstimate.chargeableWeightKg} kg)
+                        ({activeEstimate.billableWeightKg} kg)
                       </span>
                     </div>
                   </div>
@@ -1300,6 +1883,34 @@ function RouteDashboardInner() {
             </aside>
           </>
         )}
+        <CompareModal
+          open={compareOpen}
+          records={compareRecords}
+          actualWeightKg={effectiveWeightKg}
+          dimensions={parsedDims.dimensions}
+          onClose={() => setCompareOpen(false)}
+          onRemoveRecord={(id) =>
+            setCompareIds((prev) => {
+              const next = prev.filter((item) => item !== id);
+              if (next.length < 2) setCompareOpen(false);
+              return next;
+            })
+          }
+          onSimulateRecord={(rec, specId) => {
+            setCompareOpen(false);
+            window.location.href = buildVisualizerHref(rec, specId);
+          }}
+        />
+
+        <SavedHistoryDrawer
+          open={savedDrawerOpen}
+          savedSearches={savedSearches}
+          historyItems={historyItems}
+          onClose={() => setSavedDrawerOpen(false)}
+          onApplySaved={applySavedOrHistory}
+          onDeleteSaved={handleDeleteSaved}
+          onApplyHistory={applySavedOrHistory}
+        />
       </main>
     </div>
   );

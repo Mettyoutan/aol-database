@@ -44,16 +44,34 @@ function CargoVisualizerInner() {
   const searchParams = useSearchParams();
   const recordParam = searchParams.get('record') ?? '';
   const weightParam = Number(searchParams.get('weight') ?? '');
+  const specParam = searchParams.get('spec') ?? '';
+  const lengthParam = Number(searchParams.get('length') ?? '');
+  const widthParam = Number(searchParams.get('width') ?? '');
+  const heightParam = Number(searchParams.get('height') ?? '');
+
+  const hasDimsFromRoute =
+    Number.isFinite(lengthParam) &&
+    lengthParam > 0 &&
+    Number.isFinite(widthParam) &&
+    widthParam > 0 &&
+    Number.isFinite(heightParam) &&
+    heightParam > 0;
+  const routeVolumeM3 = hasDimsFromRoute
+    ? Number(((lengthParam * widthParam * heightParam) / 1_000_000).toFixed(3))
+    : null;
 
   const linkedRecord = useMemo(
     () => SHIPMENT_RECORDS.find((r) => r.recordId === recordParam) ?? null,
     [recordParam],
   );
   const targetRouteWeight =
-    Number.isFinite(weightParam) && weightParam > 0 ? weightParam : 1200;
+    Number.isFinite(weightParam) && weightParam >= 50 ? weightParam : 1200;
 
-  // Choose initial compatible equipment spec based on linked route mode
+  // Choose initial compatible equipment spec based on passed spec or linked route mode
   const initialSpecId = useMemo(() => {
+    if (specParam && EQUIPMENT_SPECS.some((eq) => eq.specId === specParam)) {
+      return specParam;
+    }
     if (linkedRecord) {
       const match = EQUIPMENT_SPECS.find((eq) =>
         eq.compatibleModes.includes(linkedRecord.transportMode),
@@ -61,7 +79,7 @@ function CargoVisualizerInner() {
       if (match) return match.specId;
     }
     return 'S01'; // 20ft Dry Container
-  }, [linkedRecord]);
+  }, [specParam, linkedRecord]);
 
   const [selectedSpecId, setSelectedSpecId] = useState<string>(initialSpecId);
   const [shellMode, setShellMode] = useState<ShellViewMode>('cutaway');
@@ -179,6 +197,19 @@ function CargoVisualizerInner() {
                         Est. {formatIdr(linkedEstimate.totalEstimateIdr)}
                       </span>
                     </>
+                  )}
+                  {hasDimsFromRoute && routeVolumeM3 !== null && (
+                    <>
+                      <span>·</span>
+                      <span className="font-mono font-semibold text-[#0e7490]">
+                        {lengthParam}×{widthParam}×{heightParam} cm ({routeVolumeM3} m³)
+                      </span>
+                    </>
+                  )}
+                  {activeEquipment.category === 'Air ULD' && (
+                    <span className="rounded bg-[#fdf6e7] px-1.5 py-0.5 text-[10px] font-medium text-[#855206]">
+                      DB tare/payload/dimensi ULD: Data tidak tersedia (visualisasi memakai standar IATA)
+                    </span>
                   )}
                 </div>
               ) : (

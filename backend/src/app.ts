@@ -4,6 +4,7 @@ import helmet from 'helmet';
 import cookieParser from 'cookie-parser';
 import { env } from './config/env.js';
 import { verifyDbConnection } from './config/db.js';
+import { requireAuth } from './middleware/auth.js';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
 
 import authRouter from './routes/auth.js';
@@ -16,6 +17,8 @@ import locationsRouter from './routes/locations.js';
 import referencesRouter from './routes/references.js';
 import mapRouter from './routes/map.js';
 import analyticsRouter from './routes/analytics.js';
+import userRouter from './routes/user.js';
+import adminSchemaRouter from './routes/adminSchema.js';
 
 export function createApp() {
   const app = express();
@@ -44,15 +47,17 @@ export function createApp() {
   });
 
   app.use('/api/auth', authRouter);
-  app.use('/api/search', searchRouter);
-  app.use('/api/shipments', shipmentsRouter);
-  app.use('/api/routes', routesRouter);
-  app.use('/api/carriers', carriersRouter);
-  app.use('/api/warehouses', warehousesRouter);
-  app.use('/api/locations', locationsRouter);
-  app.use('/api/references', referencesRouter);
-  app.use('/api/map', mapRouter);
-  app.use('/api/analytics', analyticsRouter);
+  app.use('/api/search', requireAuth, searchRouter);
+  app.use('/api/shipments', requireAuth, shipmentsRouter);
+  app.use('/api/routes', requireAuth, routesRouter);
+  app.use('/api/carriers', requireAuth, carriersRouter);
+  app.use('/api/warehouses', requireAuth, warehousesRouter);
+  app.use('/api/locations', requireAuth, locationsRouter);
+  app.use('/api/references', requireAuth, referencesRouter);
+  app.use('/api/map', requireAuth, mapRouter);
+  app.use('/api/analytics', requireAuth, analyticsRouter);
+  app.use('/api/user', requireAuth, userRouter);
+  app.use('/api/admin/schema', adminSchemaRouter);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

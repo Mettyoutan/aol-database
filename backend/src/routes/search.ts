@@ -9,7 +9,16 @@ import {
 } from '../utils/coordinates.js';
 import { AppError } from '../utils/errors.js';
 import { parseLeadTime, type ParsedLeadTime } from '../utils/leadTime.js';
-import { computeTariffEstimate, type TariffEstimateResult } from '../utils/tariff.js';
+import {
+  evaluateColdChainShelfLife,
+  formatUpdatedAt,
+  recommendEquipment,
+  type ColdChainShelfLifeEvaluation,
+  type EquipmentRecommendationResult,
+  type EquipmentSpecCandidate,
+  type UpdatedAtInfo,
+} from '../utils/recommendations.js';
+import { computeTariffEstimate, type CargoDimensionsCm, type TariffEstimateResult } from '../utils/tariff.js';
 
 const router = Router();
 
@@ -203,7 +212,16 @@ const requiredFiniteNumber = (min: number, max: number) =>
 
 const optionalPositiveWeight = z.preprocess(
   (val) => (val === undefined || val === null || val === '' ? undefined : Number(val)),
-  z.number().finite().positive().default(1),
+  z
+    .number()
+    .finite()
+    .min(50, 'Minimal berat untuk shipping adalah 50 kg')
+    .default(50),
+);
+
+const optionalDimensionCm = z.preprocess(
+  (val) => (val === undefined || val === null || val === '' ? undefined : Number(val)),
+  z.number().finite().positive().optional(),
 );
 
 const nearestOriginQuerySchema = z.object({
@@ -211,29 +229,62 @@ const nearestOriginQuerySchema = z.object({
   lng: requiredFiniteNumber(-180, 180),
 });
 
-const routesQuerySchema = z.object({
-  origin: z.string().trim().optional(),
-  destination: z.string().trim().optional(),
-  mode: z.string().trim().optional(),
-  carrier: z.string().trim().optional(),
-  weight: optionalPositiveWeight,
-  sort: z.preprocess(
-    (val) => (val === undefined || val === null || val === '' ? undefined : val),
-    z.enum(['cheapest', 'fastest', 'tariff_per_kg']).default('cheapest'),
-  ),
-  page: z.preprocess(
-    (val) => (val === undefined || val === null || val === '' ? undefined : Number(val)),
-    z.number().int().positive().default(1),
-  ),
-  limit: z.preprocess(
-    (val) => (val === undefined || val === null || val === '' ? undefined : Number(val)),
-    z.number().int().min(1).max(100).default(25),
-  ),
-});
+const routesQuerySchema = z
+  .object({
+    origin: z.string().trim().optional(),
+    destination: z.string().trim().optional(),
+    mode: z.string().trim().optional(),
+    carrier: z.string().trim().optional(),
+    weight: optionalPositiveWeight,
+    lengthCm: optionalDimensionCm,
+    widthCm: optionalDimensionCm,
+    heightCm: optionalDimensionCm,
+    cargoType: z.preprocess(
+      (val) => (val === undefined || val === null || val === '' ? undefined : val),
+      z.enum(['regular', 'coldchain']).default('regular'),
+    ),
+    commodityId: z.string().trim().optional(),
+    sort: z.preprocess(
+      (val) => (val === undefined || val === null || val === '' ? undefined : val),
+      z.enum(['cheapest', 'fastest', 'tariff_per_kg']).default('cheapest'),
+    ),
+    page: z.preprocess(
+      (val) => (val === undefined || val === null || val === '' ? undefined : Number(val)),
+      z.number().int().positive().default(1),
+    ),
+    limit: z.preprocess(
+      (val) => (val === undefined || val === null || val === '' ? undefined : Number(val)),
+      z.number().int().min(1).max(100).default(25),
+    ),
+  })
+  .refine(
+    (data) => {
+      const provided = [data.lengthCm, data.widthCm, data.heightCm].filter((v) => v !== undefined);
+      return provided.length === 0 || provided.length === 3;
+    },
+    {
+      message: 'Lengkapi panjang, lebar, dan tinggi (cm) atau kosongkan ketiganya.',
+      path: ['lengthCm'],
+    },
+  );
 
-const routeDetailQuerySchema = z.object({
-  weight: optionalPositiveWeight,
-});
+const routeDetailQuerySchema = z
+  .object({
+    weight: optionalPositiveWeight,
+    lengthCm: optionalDimensionCm,
+    widthCm: optionalDimensionCm,
+    heightCm: optionalDimensionCm,
+  })
+  .refine(
+    (data) => {
+      const provided = [data.lengthCm, data.widthCm, data.heightCm].filter((v) => v !== undefined);
+      return provided.length === 0 || provided.length === 3;
+    },
+    {
+      message: 'Lengkapi panjang, lebar, dan tinggi (cm) atau kosongkan ketiganya.',
+      path: ['lengthCm'],
+    },
+  );
 
 // --- Helpers ---
 
@@ -248,9 +299,25 @@ function isActiveFilter(value: string | undefined): value is string {
   return Boolean(value && value.trim() !== '' && value.trim().toLowerCase() !== 'all');
 }
 
+interface ModeEquipmentJoinRow extends RowDataPacket, EquipmentSpecCandidate {
+  transport_mode: string;
+}
+
 interface EnrichedRouteItem extends RouteSearchRow {
   tariffEstimate: TariffEstimateResult;
   leadTime: ParsedLeadTime | null;
+  leadTimeDisplay: string;
+  updatedAt: UpdatedAtInfo;
+  equipmentRecommendation: EquipmentRecommendationResult;
+  coldChainContext: {
+    commodityId: string;
+    commodityName: string | null;
+    tempRange: string | null;
+    humidity: string | null;
+    shelfLife: string | null;
+    shelfLifeEvaluation: ColdChainShelfLifeEvaluation;
+    disclaimer: string;
+  } | null;
   originCoordinates: ParsedCoordinates | null;
   destinationCoordinates: ParsedCoordinates | null;
 }
@@ -352,8 +419,26 @@ router.get('/nearest-origin', async (req, res) => {
 });
 
 router.get('/routes', async (req, res) => {
-  const { origin, destination, mode, carrier, weight, sort, page, limit } =
-    routesQuerySchema.parse(req.query);
+  const {
+    origin,
+    destination,
+    mode,
+    carrier,
+    weight,
+    lengthCm,
+    widthCm,
+    heightCm,
+    cargoType,
+    commodityId,
+    sort,
+    page,
+    limit,
+  } = routesQuerySchema.parse(req.query);
+
+  const dimensions: CargoDimensionsCm | null =
+    lengthCm !== undefined && widthCm !== undefined && heightCm !== undefined
+      ? { lengthCm, widthCm, heightCm }
+      : null;
 
   const whereClauses: string[] = [];
   const params: SqlParam[] = [];
@@ -380,56 +465,122 @@ router.get('/routes', async (req, res) => {
 
   const whereSql = whereClauses.length > 0 ? `WHERE ${whereClauses.join(' AND ')}` : '';
 
-  const rows = await queryRows<RouteSearchRow[]>(
-    `SELECT
-       sr.record_id,
-       sr.carrier_id,
-       sr.route_id,
-       sr.origin_unlocode,
-       sr.destination_city_raw,
-       sr.transport_mode,
-       sr.service_tier,
-       sr.tariff_per_kg_raw,
-       sr.tariff_idr_parsed,
-       sr.min_weight_raw,
-       sr.min_weight_kg,
-       sr.lead_time_raw,
-       sr.route_notes,
-       sr.lpi_country,
-       sr.scraped_at,
-       c.carrier_brand,
-       c.carrier_legal_name,
-       c.carrier_website,
-       r.route_title,
-       r.primary_tariff_source_url,
-       oh_ref.origin_city,
-       oh_ref.hub_name AS origin_hub_name,
-       oh.hub_operator AS origin_hub_operator,
-       oh.latitude AS origin_latitude,
-       oh.longitude AS origin_longitude,
-       d.destination_unlocode,
-       d.hub_name AS destination_hub_name,
-       dh.hub_operator AS destination_hub_operator,
-       dh.latitude AS destination_latitude,
-       dh.longitude AS destination_longitude
-     FROM shipment_records sr
-     LEFT JOIN carriers c ON sr.carrier_id = c.carrier_id
-     LEFT JOIN routes r ON sr.route_id = r.route_id
-     LEFT JOIN origin_hubs oh_ref ON sr.origin_unlocode = oh_ref.origin_unlocode
-     LEFT JOIN hubs oh ON oh_ref.hub_name = oh.hub_name
-     LEFT JOIN destinations d ON sr.destination_city_raw = d.destination_city_raw
-     LEFT JOIN hubs dh ON d.hub_name = dh.hub_name
-     ${whereSql}`,
-    params,
-  );
+  const [rows, modeEquipmentRows, coldChainRows] = await Promise.all([
+    queryRows<RouteSearchRow[]>(
+      `SELECT
+         sr.record_id,
+         sr.carrier_id,
+         sr.route_id,
+         sr.origin_unlocode,
+         sr.destination_city_raw,
+         sr.transport_mode,
+         sr.service_tier,
+         sr.tariff_per_kg_raw,
+         sr.tariff_idr_parsed,
+         sr.min_weight_raw,
+         sr.min_weight_kg,
+         sr.lead_time_raw,
+         sr.route_notes,
+         sr.lpi_country,
+         sr.scraped_at,
+         c.carrier_brand,
+         c.carrier_legal_name,
+         c.carrier_website,
+         r.route_title,
+         r.primary_tariff_source_url,
+         oh_ref.origin_city,
+         oh_ref.hub_name AS origin_hub_name,
+         oh.hub_operator AS origin_hub_operator,
+         oh.latitude AS origin_latitude,
+         oh.longitude AS origin_longitude,
+         d.destination_unlocode,
+         d.hub_name AS destination_hub_name,
+         dh.hub_operator AS destination_hub_operator,
+         dh.latitude AS destination_latitude,
+         dh.longitude AS destination_longitude
+       FROM shipment_records sr
+       LEFT JOIN carriers c ON sr.carrier_id = c.carrier_id
+       LEFT JOIN routes r ON sr.route_id = r.route_id
+       LEFT JOIN origin_hubs oh_ref ON sr.origin_unlocode = oh_ref.origin_unlocode
+       LEFT JOIN hubs oh ON oh_ref.hub_name = oh.hub_name
+       LEFT JOIN destinations d ON sr.destination_city_raw = d.destination_city_raw
+       LEFT JOIN hubs dh ON d.hub_name = dh.hub_name
+       ${whereSql}`,
+      params,
+    ),
+    queryRows<ModeEquipmentJoinRow[]>(
+      `SELECT tme.transport_mode, es.spec_id, es.equipment_type, es.tare_kg, es.payload_kg, es.capacity_m3, es.dimensions
+       FROM transport_mode_equipment tme
+       INNER JOIN equipment_specs es ON tme.spec_id = es.spec_id
+       ORDER BY es.capacity_m3 ASC, es.spec_id ASC`,
+    ),
+    cargoType === 'coldchain'
+      ? queryRows<ColdchainCommodityRow[]>(
+          commodityId
+            ? `SELECT commodity_id, commodity_name, temp_range, humidity, shelf_life
+               FROM coldchain_commodities
+               WHERE commodity_id = ?
+               LIMIT 1`
+            : `SELECT commodity_id, commodity_name, temp_range, humidity, shelf_life
+               FROM coldchain_commodities
+               ORDER BY commodity_id ASC
+               LIMIT 1`,
+          commodityId ? [commodityId] : [],
+        )
+      : Promise.resolve<ColdchainCommodityRow[]>([]),
+  ]);
 
-  const enriched: EnrichedRouteItem[] = rows.map((row) => ({
-    ...row,
-    tariffEstimate: computeTariffEstimate(row.tariff_idr_parsed, row.min_weight_kg, weight),
-    leadTime: parseLeadTime(row.lead_time_raw),
-    originCoordinates: parseCoordinates(row.origin_latitude, row.origin_longitude),
-    destinationCoordinates: parseCoordinates(row.destination_latitude, row.destination_longitude),
-  }));
+  const equipmentByMode = new Map<string, EquipmentSpecCandidate[]>();
+  for (const eq of modeEquipmentRows) {
+    const list = equipmentByMode.get(eq.transport_mode) ?? [];
+    list.push(eq);
+    equipmentByMode.set(eq.transport_mode, list);
+  }
+  const activeColdChain = coldChainRows[0] ?? null;
+
+  const enriched: EnrichedRouteItem[] = rows.map((row) => {
+    const tariffEstimate = computeTariffEstimate(
+      row.tariff_idr_parsed,
+      row.min_weight_kg,
+      weight,
+      dimensions,
+      row.transport_mode,
+    );
+    const leadTime = parseLeadTime(row.lead_time_raw);
+    const leadTimeDisplay = leadTime && row.lead_time_raw ? row.lead_time_raw.trim() : 'Data tidak tersedia';
+    const updatedAt = formatUpdatedAt(row.scraped_at);
+    const modeSpecs = row.transport_mode ? equipmentByMode.get(row.transport_mode) ?? [] : [];
+    const equipmentRecommendation = recommendEquipment(
+      modeSpecs,
+      weight,
+      tariffEstimate.volumeM3,
+      row.transport_mode,
+    );
+    const coldChainContext =
+      cargoType === 'coldchain' && activeColdChain
+        ? {
+            commodityId: activeColdChain.commodity_id,
+            commodityName: activeColdChain.commodity_name,
+            tempRange: activeColdChain.temp_range,
+            humidity: activeColdChain.humidity,
+            shelfLife: activeColdChain.shelf_life,
+            shelfLifeEvaluation: evaluateColdChainShelfLife(activeColdChain.shelf_life, leadTime),
+            disclaimer: 'Estimasi tarif merupakan tarif dasar dan belum termasuk biaya tambahan reefer/cold-chain.',
+          }
+        : null;
+
+    return {
+      ...row,
+      tariffEstimate,
+      leadTime,
+      leadTimeDisplay,
+      updatedAt,
+      equipmentRecommendation,
+      coldChainContext,
+      originCoordinates: parseCoordinates(row.origin_latitude, row.origin_longitude),
+      destinationCoordinates: parseCoordinates(row.destination_latitude, row.destination_longitude),
+    };
+  });
 
   enriched.sort((a, b) => {
     if (sort === 'cheapest') {
@@ -488,7 +639,11 @@ router.get('/routes', async (req, res) => {
 router.get('/routes/:recordId', async (req, res) => {
   const rawRecordId = req.params.recordId;
   const recordId = Array.isArray(rawRecordId) ? rawRecordId[0] : rawRecordId;
-  const { weight } = routeDetailQuerySchema.parse(req.query);
+  const { weight, lengthCm, widthCm, heightCm } = routeDetailQuerySchema.parse(req.query);
+  const dimensions: CargoDimensionsCm | null =
+    lengthCm !== undefined && widthCm !== undefined && heightCm !== undefined
+      ? { lengthCm, widthCm, heightCm }
+      : null;
 
   const shipmentRows = await queryRows<ShipmentRecordRow[]>(
     `SELECT
@@ -672,15 +827,31 @@ router.get('/routes/:recordId', async (req, res) => {
   const destinationRow = destinationRows[0] ?? null;
   const countryLpi = countryLpiRows[0] ?? null;
 
+  const detailEstimate = computeTariffEstimate(
+    shipmentRow.tariff_idr_parsed,
+    shipmentRow.min_weight_kg,
+    weight,
+    dimensions,
+    shipmentRow.transport_mode,
+  );
+  const detailLeadTime = parseLeadTime(shipmentRow.lead_time_raw);
+
   res.status(200).json({
     shipment: {
       ...shipmentRow,
-      tariffEstimate: computeTariffEstimate(
-        shipmentRow.tariff_idr_parsed,
-        shipmentRow.min_weight_kg,
+      tariffEstimate: detailEstimate,
+      leadTime: detailLeadTime,
+      leadTimeDisplay:
+        detailLeadTime && shipmentRow.lead_time_raw
+          ? shipmentRow.lead_time_raw.trim()
+          : 'Data tidak tersedia',
+      updatedAt: formatUpdatedAt(shipmentRow.scraped_at),
+      equipmentRecommendation: recommendEquipment(
+        equipmentSpecs,
         weight,
+        detailEstimate.volumeM3,
+        shipmentRow.transport_mode,
       ),
-      leadTime: parseLeadTime(shipmentRow.lead_time_raw),
     },
     carrier: carrierRow
       ? {
