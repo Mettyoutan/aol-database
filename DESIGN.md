@@ -31,24 +31,50 @@ colors:
   ledger-muted: "#526071"
   indigo-mist: "#b7c7d9"
 typography:
+  metric-hero:
+    fontFamily: "JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace"
+    fontSize: "1.5rem"
+    fontWeight: 700
+    lineHeight: 1.2
+    letterSpacing: "-0.03em"
+    fontFeature: "tnum"
+  input-weight:
+    fontFamily: "JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace"
+    fontSize: "1.375rem"
+    fontWeight: 700
+    lineHeight: 1.25
+    letterSpacing: "-0.02em"
+    fontFeature: "tnum"
   metric-primary:
     fontFamily: "JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace"
     fontSize: "1.125rem"
     fontWeight: 700
     lineHeight: 1.3
     fontFeature: "tnum"
+  telemetry-value:
+    fontFamily: "JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace"
+    fontSize: "1rem"
+    fontWeight: 700
+    lineHeight: 1.35
+    fontFeature: "tnum"
   headline:
     fontFamily: "Golos Text, ui-sans-serif, system-ui, -apple-system, sans-serif"
     fontSize: "1rem"
     fontWeight: 700
     lineHeight: 1.35
-    letterSpacing: "-0.025em"
+    letterSpacing: "-0.02em"
   title:
     fontFamily: "Golos Text, ui-sans-serif, system-ui, -apple-system, sans-serif"
     fontSize: "0.875rem"
     fontWeight: 700
     lineHeight: 1.35
     letterSpacing: "-0.015em"
+  section-title:
+    fontFamily: "Golos Text, ui-sans-serif, system-ui, -apple-system, sans-serif"
+    fontSize: "0.8125rem"
+    fontWeight: 600
+    lineHeight: 1.35
+    letterSpacing: "-0.01em"
   body:
     fontFamily: "Golos Text, ui-sans-serif, system-ui, -apple-system, sans-serif"
     fontSize: "0.875rem"
@@ -195,13 +221,18 @@ components:
 
 Pos Nusantara (`seed:5e66525217b2b942`, Operate mode) layers crisp translucent white Light SaaS workspace chrome (`bg-white/95`, `backdrop-blur-md`, cool-slate hairlines `#e2e8f0`, `#f8fafc` inset fills) cleanly over an untouched, sunlit **MapLibre GL JS** vector nautical chart of Indonesia. Archipelago Indigo (`#183153`) anchors primary typography, wordmarks, and active chrome, while Pos Terracotta (`#c44d29`) is reserved strictly for the single primary action button, active navigation underline, and selected corridor accent.
 
-On the main route workspace (`/`), the custom daylight **Pos Nusantara** vector chart (backed by bundled offline-safe Indonesia GeoJSON) owns the full viewport with toggleable 2.5D perspective (`pitch: 36°–44°`), maritime strait corridors, and elevated 3D WebGL parabolic flight arcs for air cargo—while the floating Route Planner uses a two-state auto-collapsing search header (`Origin (UN/LOCODE) → Destination [Ubah]`), single 4-hub segmented control, and a sticky bottom CTA footer so primary actions stay above the `1440×900` fold. Accurate 3D physical cargo geometry remains focused on `/cargo-visualizer`.
+On the main route workspace (`/`), the custom daylight **Pos Nusantara** vector chart (backed by bundled offline-safe Indonesia GeoJSON) owns the full viewport with toggleable 2.5D perspective (`pitch: 36°–44°`), maritime strait corridors, and elevated 3D WebGL parabolic flight arcs for air cargo. The flow is strictly divided into **2 quiet, linear stages**:
+
+1. **Stage 1 — Pilih Rute (`/`):** A sleek floating Route Card (`388px`) handles Origin Hub selection (`Jakarta`, `Bandung`, `Surabaya`, `Malang`, or GPS nearest hub) and Destination search, collapsing automatically into a calm Route Summary Card (corridor, distance, starting per-kg tariff, fastest Lead Time, mode tags, and a single primary CTA: `Atur Muatan & Cek Harga`).
+2. **Stage 2 — Muatan & Harga (`/cargo-visualizer?origin=...&dest=...`):** Unites a **dual-mode cargo workflow** (`Cepat (kg)` default ↔ `Detail Barang`), a mode-filtered single-row **`Equipment Spec` 3D header** with accurate 3D container/ULD load packing and floating glass controls, **`Carrier` / `Transport Mode` selection**, and a live sticky **`Estimasi Biaya` (`Tariff Estimate`) footer** inside one cohesive workspace. Opening Stage 2 directly without a valid `Origin Hub` and `Destination` shows a clean Route Guard empty state pointing back to `/`. Technical 21-table reference details (`Incoterm`, `Cold-Chain Commodity`, `Country LPI`, `Warehouse` ledgers) are reserved for the Admin view rather than crowding the shipper flow.
 
 **Key Characteristics:**
 - Full Light SaaS workspace surfaces (`#ffffff` / `bg-white/95` translucent overlays, `#f8fafc` neutral ground and insets, `#e2e8f0` outer hairlines, `#f1f5f9` internal dividers) contrasted cleanly against the untouched Pos Nusantara ocean canvas (`#dce8ee`) and Indonesian parchment landmass (`#f4f0e6`).
-- Two-state progressive disclosure: resting search card with a single 4-hub segmented control and 4 single-row popular destinations collapses automatically into a ~76px active-corridor summary bar (`[Ubah]`) with a sticky bottom footer pinning both `Simulasi Muatan di 3D Cargo Visualizer` and `Detail 21 Tabel`.
-- Accessible keyboard-first architecture: Route Planner precedes the map in DOM order, 27 hub markers use roving `tabindex`, `/` focuses destination search, and carrier comparison rows implement `role="radiogroup"` with a `3px` left Pos Terracotta active indicator.
-- Seamless bidirectional URL state (`origin`, `dest`, `weight`, `sort`, `record`) and deep-link continuity to `/cargo-visualizer?record=...&weight=...&spec=...`.
+- Whisper-quiet linear 2-step flow in the navbar (`1 Pilih Rute` — `2 Muatan & Harga`), with no direct `3D Cargo Visualizer` jump tab so users always start by choosing their route.
+- Dual-mode weighing & pricing on Stage 2:
+  - **`Cepat (kg)` (default):** Immediate numeric input (`1–30.000 kg`), piecewise non-linear slider, and mode-adaptive quick chips drive full-scale automated 3D simulation and exact `quickWeightKg` pricing (`tariff_idr_parsed × max(quickWeightKg, min_weight_kg)`).
+  - **`Detail Barang`:** 5 catalog presets (`Palet Euro`, `Kardus Ekspor`, `Drum 200L`, `Peti Kayu`, `Boks Dingin`) plus inline add/edit custom cargo in `cm` (with live `m` / `m³` preview and 3D shape selector), exact 3D bin-packing priced by `placedWeightKg`, and safe 2-way sync that preserves custom edits.
+- Seamless bidirectional URL state (`origin`, `dest`) between Stage 1 and Stage 2, plus optional `?weight=...&mode=quick|detail` and backward compatibility with `?record=...&spec=...`.
 
 ## Colors
 
@@ -210,17 +241,17 @@ Warm maritime daylight neutrals carry an authoritative deep-indigo shell, a sing
 ### Primary
 - **Archipelago Indigo** (`#183153`): Top 56px navigation bar, primary structural headings, active filter pills, active origin hub chips, drawer headers, map origin pins, and 3D container structural steel.
 - **Deep Hull Indigo** (`#10233c`): 1px bottom structural border anchoring the navigation bar against the map and workspace below.
-- **Pos Terracotta** (`#c44d29`) & **Terracotta Ink** (`#b34220`): `#c44d29` for primary action buttons ("Simulasi Muatan di 3D Cargo Visualizer"), active navigation underline, active selection ring, range slider accent, and active destination pins; `#b34220` (`>= 5.1:1` WCAG AA) for terracotta text stamps and icons on `#ffffff` / `#f8f6f1` / `#fef6f3` light surfaces.
+- **Pos Terracotta** (`#c44d29`) & **Terracotta Ink** (`#b34220`): `#c44d29` for the Stage 1 primary action button (`Atur Muatan & Cek Harga`), active navigation underline, active selection ring, selected `Carrier` left bar, active `Equipment Spec` pill border, range slider fill, and active destination pins; `#b34220` (`>= 5.1:1` WCAG AA) for terracotta text stamps and icons on `#ffffff` / `#f8f6f1` / `#fef6f3` light surfaces.
 - **Kiln Terracotta** (`#a93f1f`): Hover state for primary terracotta CTA buttons.
-- **Terracotta Wash** (`#fef6f3`): Low-saturation warm surface highlight for the currently selected carrier row, active equipment specification tile, and selected popular destination chip.
+- **Terracotta Wash** (`#fef6f3`): Low-saturation warm surface highlight for the currently selected `Carrier` row, active `Equipment Spec` pill, and selected popular destination chip.
 
 ### Secondary
 - **Java Sea Teal** (`#0e7490`) & **Java Sea Tint** (`#ecf7fa`, border `#b4dce7`): Semantic color for sea freight modes (`Laut`, `Laut / RoRo / Pelni`), port markers on the map, GPS nearest-hub callout, cold-chain guidance icons, and safe payload progress bars.
-- **Highland Pine** (`#1f7a4c`) & **Highland Pine Tint** (`#edf8f2`, border `#b7dec7`): Semantic color for land freight (`Darat`), Incoterms tags, compatible equipment badges, and safe cargo-fit confirmation banners.
-- **Amber Ochre** (`#925c08`) & **Amber Ochre Tint** (`#fdf6e7`, border `#ebd3a3`): Semantic badge text and active route stroke for air freight (`Udara`), plus inline minimum-weight, missing-origin, and container overflow notices (`#7c4d07` / `#855206` / `#9a6309` warning ink variants on the same warm tint).
+- **Highland Pine** (`#1f7a4c`) & **Highland Pine Tint** (`#edf8f2`, border `#b7dec7`): Semantic color for land freight (`Darat`), Incoterms tags, compatible equipment badges, and safe cargo-fit confirmation banners (`Muat aman`).
+- **Amber Ochre** (`#925c08`) & **Amber Ochre Tint** (`#fdf6e7`, border `#ebd3a3`): Semantic badge text and active route stroke for air freight (`Udara`), plus inline `min_weight_kg` notices, cross-mode `Equipment Spec` simulation notes, missing-origin alerts, and container overflow notices (`#7c4d07` / `#855206` / `#9a6309` warning ink variants on the same warm tint).
 - **Amber Ochre Pin** (`#9e670b`): High-visibility WCAG-compliant airport hub marker dot with `#ffffff` / `#183153` border ring (`--mode-air-pin` in `globals.css`), paired with `#925c08` (`--mode-air`) for air freight text, badges, and elevated 3D parabolic flight arcs.
 - **Strait Violet** (`#6d28d9`) & **Strait Violet Tint** (`#f5f0fd`, border `#d7c3fa`): Semantic color for combined multimodal corridors (`Darat / Laut`, `Darat / Multimodal`).
-- **Overweight Crimson** (`#b32d14`) & **Overweight Tint** (`#fdf1ed`, border `#e6b3a5`): Hard alert color reserved exclusively for exceeding maximum container/ULD payload weight (`overweight` badge, payload counter, and bar fill).
+- **Overweight Crimson** (`#b32d14`) & **Overweight Tint** (`#fdf1ed`, border `#e6b3a5`): Hard alert color reserved for exceeding maximum container/ULD payload weight (status pill, numeric weight input, slider track/thumb fill, payload counter, and bar fill), inline editor validation errors, and destructive custom-item removal (`Hapus`).
 
 ### Neutral (Full Light SaaS Chrome + Preserved Map Canvas)
 - **Light SaaS Ground (`#f8fafc`)**: Page canvas, inset KPI strips, form input resting fills, secondary buttons, and drawer info blocks.
@@ -239,17 +270,20 @@ Warm maritime daylight neutrals carry an authoritative deep-indigo shell, a sing
 
 ## Typography
 
-**Display / Body / Label-Mono Fonts:** `Golos Text` (weights 400, 500, 600, 700, fallback `ui-sans-serif, system-ui, -apple-system, sans-serif`) for all Bahasa Indonesia interface chrome, controls, and domain labels; `JetBrains Mono` (weights 400, 500, 600, 700, fallback `ui-monospace, SFMono-Regular, Menlo, monospace`) for UN/LOCODE stamps, currency, distances, weights, dimensions, and fixed-column schedules. As an Operate-mode workspace, the scale stays tightly compressed between 10px and 18px so data scannability wins over editorial drama.
+**Display / Body / Label-Mono Fonts:** `Golos Text` (weights 400, 500, 600, 700, fallback `ui-sans-serif, system-ui, -apple-system, sans-serif`) for all Bahasa Indonesia interface chrome, controls, and domain labels; `JetBrains Mono` (weights 400, 500, 600, 700, fallback `ui-monospace, SFMono-Regular, Menlo, monospace`) for UN/LOCODE stamps, currency, distances, weights, dimensions, and fixed-column schedules. Stage 2 keeps all key metadata, labels, and badges at `>= 12px` (`text-xs`) for scannability without sacrificing visual quiet.
 
 ### Hierarchy
-- **Primary Metric (`metric-primary`)** (700, 18px / `1.125rem`, line-height 1.3, `tabular-nums`, `JetBrains Mono`): Headline estimated total freight cost in Rupiah inside the corridor summary strip.
-- **Headline (`headline`)** (700, 16px / `1rem`, line-height 1.35, tracking `-0.025em`, `Golos Text`): Primary workspace and floating card titles (`Cek Rute & Tarif Kargo`, `3D Cargo Load Visualizer`).
-- **Title (`title`)** (700, 14px / `0.875rem`, line-height 1.35, tracking `-0.015em`, `Golos Text`): Brand wordmark (`15px` on `sm+`), drawer headers, and visualizer panel section titles (`Pilih Kontainer / Air ULD`, `Daftar Muatan Barang`).
-- **Body (`body`)** (500, 14px / `0.875rem`, line-height 1.45, `Golos Text`): Form controls, desktop navigation tabs, primary CTA text, and active corridor city names.
-- **Body Compact (`body-compact`)** (400–600, 12px / `0.75rem`, line-height 1.5, `Golos Text`): Carrier names, warehouse notes, Incoterms and cold-chain tables, drawer details, and status banners.
-- **Label (`label`)** (600, 11px / `0.6875rem`, line-height 1.35, `Golos Text`): Input labels, quick hub chips, segmented toggles, map legend items, and viewport control hints.
-- **Mono Metric (`mono-metric`)** (700, 12px / `0.75rem`, line-height 1.35, `tabular-nums`, `JetBrains Mono`): UN/LOCODE corridor stamps (`IDJKT → UPG`), route distances (`km`), lead times, weight input, carrier totals, and 3D payload/volume telemetry.
-- **Mono Micro (`mono-micro`)** (600, 10px / `0.625rem`, line-height 1.3, tracking `0.04em`, `tabular-nums`, `JetBrains Mono`): Per-kilogram tariffs, route counts, container volume/payload micro readouts, and the 4-column carrier table header strip (`CARRIER / MODA / HARI / TOTAL`).
+- **Hero `Tariff Estimate` (`metric-hero`)** (700, `24px` / `1.5rem` desktop, `18px` mobile, line-height 1.2, tracking `-0.03em`, `tabular-nums`, `JetBrains Mono`): Headline live Rupiah estimate inside the Stage 2 sticky `Estimasi Biaya` footer.
+- **Primary Weight Input (`input-weight`)** (700, `22px` / `1.375rem`, line-height 1.25, tracking `-0.02em`, `tabular-nums`, `JetBrains Mono`): Large numeric `kg` input inside Stage 2 `Cepat (kg)` mode.
+- **Primary Metric (`metric-primary`)** (700, `18px` / `1.125rem`, line-height 1.3, `tabular-nums`, `JetBrains Mono`): Headline estimated total freight cost inside the Stage 1 corridor summary strip and mobile Stage 2 price bar.
+- **Telemetry Value (`telemetry-value`)** (700, `16px` / `1rem`, line-height 1.35, `tabular-nums`, `JetBrains Mono`): The 4 physical telemetry readouts (`Berat Muatan`, `Ruang Terpakai`, `Isi 3D`, plus `Keseimbangan` state label) beneath the 3D canvas.
+- **Headline (`headline`)** (700, `16px–18px` / `1rem–1.125rem`, line-height 1.35, tracking `-0.02em`, `Golos Text`): Stage 1 workspace title (`Cek Rute & Tarif Kargo`) and Stage 2 corridor `h1` (`Jakarta → Medan`).
+- **Title (`title`)** (700, `14px` / `0.875rem`, line-height 1.35, tracking `-0.015em`, `Golos Text`): Brand wordmark (`15px` on `sm+`) and drawer headers.
+- **Section Title (`section-title`)** (600, `13px` / `0.8125rem`, line-height 1.35, tracking `-0.01em`, `Golos Text`): Sentence-case section headings inside the Stage 2 quiet panel (`Muatan`, `Layanan`), `Carrier` brand names, and active cargo item names.
+- **Body (`body`)** (500, `14px` / `0.875rem`, line-height 1.45, `Golos Text`): Form controls, desktop navigation tabs, primary CTA text, and active corridor city names.
+- **Body Compact / Label (`body-compact` / `label`)** (400–600, `12px` / `0.75rem`, line-height 1.35–1.5, `Golos Text`): Key labels, input captions, `Equipment Spec` pills, quick chips, status pills, inline `min_weight_kg` / overflow notes, floating 3D controls, and pointer hints.
+- **Mono Metric (`mono-metric`)** (700, `12px` / `0.75rem`, line-height 1.35, `tabular-nums`, `JetBrains Mono`): UN/LOCODE corridor stamps (`IDJKT → UPG`), route distances (`~1.426 km`), `Lead Time` ranges, item dimensions (`cm` / `m` / `m³`), per-kg tariffs, `Carrier` totals, and `Equipment Spec` interior dimension readouts.
+- **Mono Micro (`mono-micro`)** (600, `10px` / `0.625rem`, line-height 1.3, tracking `0.04em`, `tabular-nums`, `JetBrains Mono`): Reserved for legacy Stage 1 compact map/table header micro-stamps only; Stage 2 keeps key labels and metadata at `>= 12px`.
 
 ### Named Rules
 **The Tabular Ledger Rule.** Every numeric measurement—Rupiah estimates, per-kg tariffs, weights, distances, lead-time ranges, container dimensions, and percentage bars—must use `JetBrains Mono` with `font-variant-numeric: tabular-nums` so values stay vertically aligned as the user drags the weight slider or adjusts cargo quantities.
@@ -259,8 +293,11 @@ Warm maritime daylight neutrals carry an authoritative deep-indigo shell, a sing
 Nusantara Cargo operates across two complementary desktop-first, responsive layouts anchored by the shared 56px (`h-14`) top indigo navigation bar:
 
 - **Route Map Workspace (`/`):** Full-viewport height (`h-screen flex flex-col overflow-hidden`) where the Route Planner `<section>` precedes the MapLibre GL JS Pos Nusantara vector map (`isolate z-0`) in DOM order while visually floating at `z-30` (`420px` width at `left-4 top-4`, `max-h-[calc(100%-2rem)]`) clear of the initial archipelago framing (`fitBounds` left padding `452px`). On mobile (`< 640px`), a compact top search header and 2-stage collapsible bottom sheet (`Lihat Tarif` / `Buka Form`, with 1 drag handle + 1 close button) plus a labeled `Tampilan` map controls popover keep the map unobstructed. When the user opens 21-table details, a `380px` slide-over drawer (`z-40`) with a white Light SaaS header docks at right `16px` with click-outside backdrop dismissal and focus restoration.
-- **3D Cargo Visualizer (`/cargo-visualizer`):** Full-width route context ribbon followed by a `1440px` max-width 12-column grid (`gap-6`, `px-4 sm:px-6 py-5`). The left 8 columns hold the 3D WebGL stage (`440px` mobile / `500px` desktop height) with its 4-column physical telemetry strip underneath and a 2-column Incoterms + Cold-Chain reference row (`md:grid-cols-2`). The right 4 columns hold the 2-column equipment selector grid and the cargo manifest stepper list.
-- **Spacing Rhythm & Breakpoints:** Built on a 4px base unit (`4px`, `6px`, `8px`, `12px`, `16px`, `24px`) with panel sections padded at `16px` (`p-4`) and dense telemetry cells at `12px–14px`. Responsive shifts occur at `640px` (`sm`), `768px` (`md`), and `1024px` (`lg`).
+- **Stage 2 — Muatan & Harga (`/cargo-visualizer`):** Full-width Route Context Strip (`Ubah Rute`, corridor `h1` + `~distance km`, live fit status pill, and 1-click upgrade button on overweight/overflow) followed by a `1440px` max-width 12-column grid (`gap-5`, `px-4 sm:px-6`, `pt-5 pb-32 lg:pb-6`).
+  - **Left 8 columns (`lg:col-span-8 lg:sticky lg:top-5`):** One white frame containing the single-row mode-filtered `Equipment Spec` 3D header (`ContainerPickerHeader`), the 3D WebGL stage (`h-[400px] sm:h-[480px] lg:h-[520px]`) with floating glass camera/shell/door controls and an auto-fading pointer hint, and the 4-column physical telemetry strip (`Berat Muatan`, `Ruang Terpakai`, `Isi 3D`, `Keseimbangan`).
+  - **Right 4 columns (`lg:col-span-4`):** One quiet hairline-divided panel (`rounded-2xl border border-slate-200/90 bg-white`, replacing 4 separate stacked cards) ordering **Muatan** → **Layanan** (`border-t border-slate-100`) → sticky **Estimasi Biaya** footer (`lg:sticky lg:bottom-0`).
+  - **Responsive behavior:** On desktop `1280px` / `1440px`, the 3D header stays single-row (`lg:flex-nowrap`), the 3D column sticks during scroll, and the pointer hint anchors bottom-left (`xl:top-auto xl:bottom-3`). On mobile `375px` (`< lg`), the columns stack vertically, the pointer hint moves top-left, the floating glass control bar scrolls horizontally inside the canvas, and `Estimasi Biaya` becomes a compact fixed bottom bar (`fixed inset-x-0 bottom-0 z-40 lg:hidden`) with `pb-32` bottom clearance.
+- **Spacing Rhythm & Breakpoints:** Built on a 4px base unit (`4px`, `6px`, `8px`, `12px`, `16px`, `24px`) with panel sections padded at `16px` (`p-4`) and telemetry cells at `14px` (`p-3.5`). Responsive shifts occur at `640px` (`sm`), `768px` (`md`), `1024px` (`lg`), and `1280px` (`xl`).
 
 ## Elevation & Depth
 
@@ -290,8 +327,8 @@ Borders are universally crisp `1px` solid hairlines (`#e2e8f0` outer, `#f1f5f9` 
 ## Components
 
 ### Top Navigation Bar (`navbar`)
-A crisp 56px Full Light SaaS bar (`bg-white/95 backdrop-blur-md border-b border-slate-200/90`) uniting both `/` and `/cargo-visualizer`.
-- **Structure:** Left Pos Terracotta (`#c44d29`) brand emblem (`32×32px`, `8px` radius) + `Nusantara Cargo` wordmark in Archipelago Indigo (`#183153`) with no subtitle tagline; center workspace tabs (`Peta Rute` rendered as one single span without double-space gap, `3D Cargo Visualizer`) with a `3px` Pos Terracotta bottom indicator; right subtle Light SaaS `Admin` trigger (`>= 44×44px` on mobile) opening an operational-readiness popover with outside-click/`Escape` dismissal and focus restoration. The `21 Tabel 3NF` provenance indicator lives in the 21-table details drawer footer.
+A crisp 56px Full Light SaaS bar (`bg-white/95 backdrop-blur-md border-b border-slate-200/80`) uniting both `/` and `/cargo-visualizer`.
+- **Structure:** Left Pos Terracotta (`#c44d29`) brand emblem (`32×32px`, `8px` radius) + `Nusantara Cargo` wordmark in Archipelago Indigo (`#183153`); center quiet 2-step flow indicator (`1 Pilih Rute` — `2 Muatan & Harga`) where Step 2 is non-clickable on `/` and Step 1 becomes a check-marked back link on `/cargo-visualizer`; right clean `Admin` trigger opening a concise access popover. No `3D Cargo Visualizer` tab is shown in the navbar.
 
 ### Primary CTA Button (`button-primary`)
 The single warm terracotta action propelling the user from route evaluation into 3D load simulation.
@@ -314,7 +351,25 @@ An accessible `role="radiogroup"` schedule framed inside an inset `rounded-xl bo
 - **States:** Selected row uses a `3px` left Pos Terracotta accent bar (`border-l-[3px] border-l-[#c44d29]`) with `#fef6f3` wash; top-ranked row displays a `Termurah` or `Tercepat` micro-badge.
 
 ### Segmented Control (`segmented-control`)
-Inline switchers for carrier sorting (`Termurah` / `Tercepat`), 3D camera angles, and container shell view inside a `bg-slate-200/75 p-0.5 rounded-lg` tray with an elevated white active pill (`bg-white text-[#183153] shadow-xs`).
+Inline switchers for `Carrier` sorting (`Termurah` / `Tercepat`), Stage 2 dual-mode tabs (`Cepat (kg)` / `Detail Barang`), 3D camera presets, and container shell view inside a `bg-slate-100 p-0.5 rounded-lg` tray with an elevated white active pill (`bg-white text-[#183153] shadow-xs`).
+
+### Stage 2 — Single-Row `Equipment Spec` 3D Header (`ContainerPickerHeader`)
+Integrated at the top of the 3D stage card (replacing the old sidebar 2×4 equipment grid).
+- **Mode Filtering:** Automatically shows the 4 Sea Containers (`20ft`, `40ft`, `40ft HC`, `45ft HC`) or 4 Air ULDs (`LD3-45`, `LD2`, `LD3 (AKE)`, `LD1 (AKC)`) matching the active `Transport Mode`. Auto-syncs when switching between air and sea/land `Shipment Records`.
+- **On-Demand `Semua tipe`:** Expands a compact secondary strip (`bg-slate-50/80`) with the other 4 types. Selecting an incompatible `Equipment Spec` shows a calm 1-line Amber Ochre (`#925c08` on `#fdf6e7`) simulation note with a quick return link.
+- **Right Readout:** Displays exact interior dimensions and max payload (`5.90×2.35×2.39 m · Maks 25.0 t`, `JetBrains Mono`, `12px`, `tabular-nums`) on the same single desktop row.
+
+### Stage 2 — Dual-Mode Cargo Input (`CargoQuickWeightPanel` & `CargoDetailManifestPanel`)
+Anchored as **Section 1 (`Muatan`)** of the single quiet right panel with safe 2-way synchronization:
+- **`Cepat (kg)` (default):** Large `22px` numeric `kg` input (`1–30.000 kg`, clamped on blur), piecewise non-linear slider (`0..1000` steps tuned separately for Sea vs Air ULD payload ranges), and a 5-chip single-row preset strip adaptive to `Transport Mode` (Non-Udara: `100 kg`–`15 ton`; Udara: `20 kg`–`1,2 ton`).
+- **`Detail Barang`:** Hairline-divided active item list with 3D swatch, dimensions in `cm`, subtotal weight, `Edit` icon, and `- / qty / +` stepper; quick-add chips for inactive catalog presets; inline (non-modal) **Tambah / Edit Barang** editor with name, `kg`/unit, `qty`, `P × L × T` in `cm` with live `m` / `m³` preview, 5-option 3D shape selector, inline oversize warning, and `Hapus` (custom) / `Reset bawaan` (modified preset) actions.
+- **2-Way Sync:** `Cepat → Detail` seeds simulated items only when the user has not customized `Detail Barang`; otherwise custom items remain intact with an optional `Gunakan estimasi {kg} kg` link. `Detail → Cepat` preserves custom items in memory and syncs `quickWeightKg` when total detail weight is `> 0`.
+
+### Stage 2 — Floating Glass 3D Canvas Controls (`AccurateCargoScene`)
+Keeps the WebGL stage clean by tucking camera presets (`Isometrik`, `Samping`, `Atas`, `Pintu`), shell modes (`Cutaway`, `X-Ray`, `Tertutup`), and the Sea Container `Pintu` toggle into a compact bottom-right floating glass pill (`bg-white/90 backdrop-blur-sm border border-slate-200/80 shadow-xs`). A subtle pointer hint (`Seret untuk putar · Gulir untuk zoom`) fades out after the first drag or zoom interaction.
+
+### Stage 2 — Sticky `Estimasi Biaya` Footer (`Stage2PriceFooter`)
+The third section of the quiet right panel (`lg:sticky lg:bottom-0` on desktop; `fixed inset-x-0 bottom-0 z-40` compact bar on mobile `< lg`). Shows the semantic `Transport Mode` badge, hero `Tariff Estimate` in Rupiah (`JetBrains Mono`, `24px` desktop / `18px` mobile), `Lead Time` (`formatLeadTime`), transparent formula breakdown (`chargeableWeightKg × tariff/kg`), conditional Amber Ochre notices for `min_weight_kg` or `overflowCount`, and a 1-click upgrade CTA (`Pindah ke {equipmentType}`) whenever overweight or overflow occurs.
 
 ## Do's and Don'ts
 
@@ -322,12 +377,13 @@ Inline switchers for carrier sorting (`Termurah` / `Tercepat`), 3D camera angles
 - **Do** keep the MapLibre GL JS Pos Nusantara daylight vector canvas full-bleed on `/` (with bundled offline-safe Indonesia GeoJSON coastlines) and never alter its cartography, island/ocean colors, maritime strait geometry, or WebGL air arc shaders.
 - **Do** format every Rupiah amount, per-kg tariff, distance (`km`), weight (`kg`), lead time (`5–7 hari` via `formatLeadTime`), and container dimension in `JetBrains Mono` with `tabular-nums`.
 - **Do** use the exact WCAG AA semantic mode pairs (`#0e7490` on `#ecf7fa`, `#1f7a4c` on `#edf8f2`, `#925c08` on `#fdf6e7`, `#6d28d9` on `#f5f0fd`) across badges, route polylines, and context ribbons.
-- **Do** separate sibling sections inside floating panels with `1px` `slate-100` dividers and keep helper/KPI captions at `>= 12px` (`text-xs`).
-- **Do** honor `prefers-reduced-motion: reduce` across map camera transitions, GPU route shader pulse, and CSS transitions.
+- **Do** separate sibling sections inside floating panels and Stage 2's right panel with `1px` `slate-100` dividers and keep key metadata, labels, and captions at `>= 12px` (`text-xs`).
+- **Do** preserve user-created items in `Detail Barang` across `Cepat (kg)` ↔ `Detail Barang` tab switches, and offer an explicit 1-click `Equipment Spec` upgrade action whenever cargo is overweight or overflows.
+- **Do** honor `prefers-reduced-motion: reduce` across map camera transitions, GPU route shader pulse, 3D camera lerp, and CSS transitions.
 
 ### Don't:
 - **Don't** replace the main interactive Indonesia map with a decorative 3D globe or dark-mode cyber-command canvas; reserve physical 3D cargo geometry strictly for `/cargo-visualizer`.
 - **Don't** stack multiple solid Pos Terracotta (`#c44d29`) buttons in the same view or use warm layered beige/kraft chrome on floating Light SaaS panels.
 - **Don't** use Runway Gold (`#c88a1b`) for small badge text on light backgrounds; use Amber Ochre (`#925c08`) for text/badges and reserve `#9e670b` for airport map pin markers.
-- **Don't** nest bordered cards inside the floating route panel or add decorative uppercase eyebrows/kickers above panel headings.
-- **Don't** fabricate real-time traffic, per-km road tolls, or non-dataset SLA claims in UI labels; always show the transparent `tarif/kg × max(berat, min_weight)` formula and nearest origin hub mapping.
+- **Don't** nest bordered cards inside the floating route panel or Stage 2's single quiet right panel, or open blocking modals for custom cargo editing (use the inline editor so the 3D view stays visible).
+- **Don't** fabricate real-time traffic, per-km road tolls, or non-dataset SLA claims in UI labels; always show the transparent `tarif/kg × max(berat, min_weight)` formula and nearest `Origin Hub` mapping.

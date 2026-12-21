@@ -6,20 +6,16 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import {
   ArrowRight,
-  Box,
   ChevronUp,
   Clock,
   Crosshair,
-  Info,
   MapPin,
   Pencil,
   RotateCcw,
-  Scale,
   Search,
   X,
 } from 'lucide-react';
 import Navbar from '@/components/Navbar';
-import RouteDetailsDrawer from '@/components/dashboard/RouteDetailsDrawer';
 import {
   DESTINATION_OPTIONS,
   ISLAND_GROUP_ORDER,
@@ -27,12 +23,9 @@ import {
   POPULAR_DESTINATIONS,
   QUICK_GPS_PRESETS,
   SHIPMENT_RECORDS,
-  checkBackendHealth,
-  computeTariffEstimate,
   findNearestOriginHub,
   formatIdr,
   formatLeadTime,
-  getCarrierById,
   getHubById,
   getModePalette,
   getOriginHubByCode,
@@ -40,6 +33,7 @@ import {
   parseLeadTimeDays,
   type DestinationOption,
   type ShipmentRecord,
+  type TransportMode,
 } from '@/lib/cargoData';
 
 const NusantaraVectorMap = dynamic(
@@ -48,16 +42,11 @@ const NusantaraVectorMap = dynamic(
     ssr: false,
     loading: () => (
       <div className="flex h-full w-full items-center justify-center bg-[#dce8ee] text-sm font-medium text-slate-600">
-        Memuat peta vektor interaktif Indonesia...
+        Memuat peta...
       </div>
     ),
   },
 );
-
-const WEIGHT_PRESETS = [50, 150, 500, 1000] as const;
-const SLIDER_MIN_KG = 10;
-const SLIDER_MAX_KG = 5000;
-const WEIGHT_MAX_KG = 30000;
 
 function matchDestinationCanonical(raw: string): DestinationOption | null {
   const trimmed = raw.trim().toLowerCase();
@@ -66,37 +55,13 @@ function matchDestinationCanonical(raw: string): DestinationOption | null {
 }
 
 function formatInvalidDestinationError(city: string): string {
-  return `Kota "${city}" tidak ditemukan dalam jaringan tujuan. Pilih kota yang tersedia dari daftar saran.`;
-}
-
-function evaluateWeightInput(rawValue: number): { clamped: number; notice: string | null } {
-  if (!Number.isFinite(rawValue) || rawValue < 1) {
-    return {
-      clamped: 1,
-      notice: 'Berat minimum adalah 1 kg. Nilai disesuaikan otomatis ke 1 kg.',
-    };
-  }
-  const rounded = Math.round(rawValue);
-  if (rounded > WEIGHT_MAX_KG) {
-    return {
-      clamped: WEIGHT_MAX_KG,
-      notice:
-        'Batas maksimum input adalah 30.000 kg. Nilai disesuaikan ke 30.000 kg (slider hanya menampilkan hingga 5.000 kg).',
-    };
-  }
-  if (rounded > SLIDER_MAX_KG) {
-    return {
-      clamped: rounded,
-      notice: `Berat ${rounded.toLocaleString('id-ID')} kg melampaui batas slider 5.000 kg dan tetap dihitung akurat hingga 30.000 kg.`,
-    };
-  }
-  return { clamped: rounded, notice: null };
+  return `Kota "${city}" belum tersedia. Pilih tujuan dari daftar saran.`;
 }
 
 function RouteDashboardInner() {
   const searchParams = useSearchParams();
 
-  // Hydrate initial state from URL query params (origin, dest, weight, sort, record)
+  // Hydrate initial route from URL query params (?origin=...&dest=...)
   const initialHydration = useMemo(() => {
     const rawOrigin = (searchParams.get('origin') ?? '').trim().toUpperCase();
     const validOrigin = ORIGIN_HUBS.some((h) => h.originUnlocode === rawOrigin) ? rawOrigin : '';
@@ -105,28 +70,13 @@ function RouteDashboardInner() {
     const matchedDest = matchDestinationCanonical(rawDest);
     const validDest = matchedDest ? matchedDest.city : '';
 
-    const rawWeight = Number(searchParams.get('weight') ?? '');
-    const validWeight =
-      Number.isFinite(rawWeight) && rawWeight >= 1
-        ? Math.min(WEIGHT_MAX_KG, Math.round(rawWeight))
-        : 150;
-
-    const rawSort = (searchParams.get('sort') ?? '').trim().toLowerCase();
-    const validSort: 'cheapest' | 'fastest' = rawSort === 'fastest' ? 'fastest' : 'cheapest';
-
-    const rawRecord = (searchParams.get('record') ?? '').trim();
-
     return {
       origin: validOrigin,
       dest: validDest,
-      weight: validWeight,
-      sort: validSort,
-      record: rawRecord,
       hasRoute: Boolean(validOrigin && validDest),
     };
   }, [searchParams]);
 
-  // Progressive search state
   const [originCode, setOriginCode] = useState<string>(initialHydration.origin);
   const [destinationInput, setDestinationInput] = useState<string>(initialHydration.dest);
   const [selectedDestinationCity, setSelectedDestinationCity] = useState<string>(
@@ -136,10 +86,10 @@ function RouteDashboardInner() {
   const [destDropdownOpen, setDestDropdownOpen] = useState(false);
   const [activeDestIdx, setActiveDestIdx] = useState(-1);
 
-  // Two-state search panel: collapses automatically when route is active
+  // Two-state search panel: collapses cleanly once both origin and destination are picked
   const [searchExpanded, setSearchExpanded] = useState<boolean>(!initialHydration.hasRoute);
 
-  // Mobile 2-stage bottom sheet (< 640px): starts collapsed so map is immediately visible
+  // Mobile bottom sheet (< 640px)
   const [mobileSheetOpen, setMobileSheetOpen] = useState(false);
 
   // User GPS / Nearest Hub state
@@ -152,51 +102,18 @@ function RouteDashboardInner() {
   const [gpsLoading, setGpsLoading] = useState(false);
   const [gpsPickerOpen, setGpsPickerOpen] = useState(false);
 
-  // Progressive route controls
-  const [weightKg, setWeightKg] = useState<number>(initialHydration.weight);
-  const [weightDraft, setWeightDraft] = useState<string>(String(initialHydration.weight));
-  const [weightNotice, setWeightNotice] = useState<string | null>(
-    () => evaluateWeightInput(initialHydration.weight).notice,
-  );
-  const [sortBy, setSortBy] = useState<'cheapest' | 'fastest'>(initialHydration.sort);
-  const [selectedRecordId, setSelectedRecordId] = useState<string>(initialHydration.record);
-  const [detailsDrawerOpen, setDetailsDrawerOpen] = useState(false);
-  const [dataSource, setDataSource] = useState<'api' | 'snapshot'>('snapshot');
-
   const destContainerRef = useRef<HTMLDivElement | null>(null);
   const destInputRef = useRef<HTMLInputElement | null>(null);
-  const detailTriggerRef = useRef<HTMLButtonElement | null>(null);
-  const openedDrawerFromMobileSheetRef = useRef(false);
-  const carrierRowRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const prevCorridorRef = useRef<string>(`${initialHydration.origin}|${initialHydration.dest}`);
   const hasMountedRef = useRef(false);
 
-  // Probe optional live Express API once on mount for drawer provenance footer
-  useEffect(() => {
-    let cancelled = false;
-    checkBackendHealth().then((src) => {
-      if (!cancelled) setDataSource(src);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  const commitWeight = useCallback((rawValue: number) => {
-    const { clamped, notice } = evaluateWeightInput(rawValue);
-    setWeightKg(clamped);
-    setWeightDraft(String(clamped));
-    setWeightNotice(notice);
-  }, []);
-
   const routeActive = Boolean(originCode && selectedDestinationCity);
 
-  // Reset stale selectedRecordId and auto-collapse search when corridor changes after mount
+  // Auto-collapse form into clean Route Summary once corridor is selected
   useEffect(() => {
     const corridorKey = `${originCode}|${selectedDestinationCity}`;
     if (prevCorridorRef.current !== corridorKey) {
       prevCorridorRef.current = corridorKey;
-      setSelectedRecordId('');
       if (originCode && selectedDestinationCity) {
         setSearchExpanded(false);
       } else {
@@ -216,12 +133,14 @@ function RouteDashboardInner() {
     );
   }, [destinationInput]);
 
-  // Grouped suggestions by island preserving flat keyboard index order
+  // Grouped destination suggestions by island preserving sequential keyboard index order
   const groupedDestinations = useMemo(() => {
     const byIsland = new Map<string, Array<{ opt: DestinationOption; flatIndex: number }>>();
-    const ordered: Array<{ island: string; items: Array<{ opt: DestinationOption; flatIndex: number }> }> = [];
+    const ordered: Array<{
+      island: string;
+      items: Array<{ opt: DestinationOption; flatIndex: number }>;
+    }> = [];
 
-    // Sort suggestions by island order first so keyboard ArrowDown walks sequentially top-to-bottom
     const islandRank = (island: string) => {
       const idx = ISLAND_GROUP_ORDER.indexOf(island as (typeof ISLAND_GROUP_ORDER)[number]);
       return idx === -1 ? 999 : idx;
@@ -247,30 +166,16 @@ function RouteDashboardInner() {
     return { flat: sortedFlat, groups: ordered };
   }, [filteredDestinationSuggestions]);
 
-  // Matched shipment records for current origin & destination
+  // Matched shipment records sorted by lowest per-kg tariff
   const matchedRecords = useMemo(() => {
     if (!originCode || !selectedDestinationCity) return [];
     const targetLower = selectedDestinationCity.trim().toLowerCase();
-
-    const exact = SHIPMENT_RECORDS.filter(
+    return SHIPMENT_RECORDS.filter(
       (r) =>
         r.originUnlocode === originCode &&
         r.destinationCityRaw.toLowerCase() === targetLower,
-    );
-
-    const list = exact.slice();
-    list.sort((a, b) => {
-      if (sortBy === 'fastest') {
-        const d = parseLeadTimeDays(a.leadTimeRaw).avgDays - parseLeadTimeDays(b.leadTimeRaw).avgDays;
-        if (d !== 0) return d;
-      }
-      return (
-        computeTariffEstimate(a, weightKg).totalEstimateIdr -
-        computeTariffEstimate(b, weightKg).totalEstimateIdr
-      );
-    });
-    return list;
-  }, [originCode, selectedDestinationCity, sortBy, weightKg]);
+    ).sort((a, b) => a.tariffIdrParsed - b.tariffIdrParsed);
+  }, [originCode, selectedDestinationCity]);
 
   const alternativeOriginsForDest = useMemo(() => {
     if (!selectedDestinationCity || matchedRecords.length > 0) return [];
@@ -287,12 +192,28 @@ function RouteDashboardInner() {
       .filter((h): h is NonNullable<typeof h> => Boolean(h));
   }, [selectedDestinationCity, matchedRecords.length]);
 
-  const activeRecord: ShipmentRecord | null = useMemo(() => {
-    if (matchedRecords.length === 0) return null;
-    return matchedRecords.find((r) => r.recordId === selectedRecordId) ?? matchedRecords[0];
-  }, [matchedRecords, selectedRecordId]);
+  const primaryRecord: ShipmentRecord | null = matchedRecords[0] ?? null;
 
-  // Bidirectional URL state synchronization (F4) via window.history.replaceState
+  // Corridor summary metrics for Stage 1 (cheapest per-kg rate, fastest ETA, unique modes)
+  const corridorSummary = useMemo(() => {
+    if (matchedRecords.length === 0) return null;
+    const lowestTariff = Math.min(...matchedRecords.map((r) => r.tariffIdrParsed));
+    const fastestRecord = matchedRecords
+      .slice()
+      .sort(
+        (a, b) =>
+          parseLeadTimeDays(a.leadTimeRaw).avgDays - parseLeadTimeDays(b.leadTimeRaw).avgDays,
+      )[0];
+    const uniqueModes = Array.from(new Set(matchedRecords.map((r) => r.transportMode))) as TransportMode[];
+    return {
+      lowestTariff,
+      fastestLeadTime: formatLeadTime(fastestRecord.leadTimeRaw),
+      uniqueModes,
+      serviceCount: matchedRecords.length,
+    };
+  }, [matchedRecords]);
+
+  // Bidirectional URL state synchronization (?origin=...&dest=...)
   useEffect(() => {
     if (!hasMountedRef.current) {
       hasMountedRef.current = true;
@@ -303,15 +224,6 @@ function RouteDashboardInner() {
     const params = new URLSearchParams();
     if (originCode) params.set('origin', originCode);
     if (selectedDestinationCity) params.set('dest', selectedDestinationCity);
-    if (originCode || selectedDestinationCity || weightKg !== 150) {
-      params.set('weight', String(weightKg));
-    }
-    if (sortBy !== 'cheapest' || (originCode && selectedDestinationCity)) {
-      params.set('sort', sortBy);
-    }
-    if (activeRecord) {
-      params.set('record', activeRecord.recordId);
-    }
 
     const qs = params.toString();
     const nextUrl = qs ? `${window.location.pathname}?${qs}` : window.location.pathname;
@@ -319,17 +231,17 @@ function RouteDashboardInner() {
     if (nextUrl !== currentUrl) {
       window.history.replaceState(null, '', nextUrl);
     }
-  }, [originCode, selectedDestinationCity, weightKg, sortBy, activeRecord]);
+  }, [originCode, selectedDestinationCity]);
 
   const activeOriginHub = originCode ? (getOriginHubByCode(originCode) ?? null) : null;
   const activeDestHub = useMemo(() => {
-    if (activeRecord) return getHubById(activeRecord.destinationHubId) ?? null;
+    if (primaryRecord) return getHubById(primaryRecord.destinationHubId) ?? null;
     if (!selectedDestinationCity) return null;
     const match = DESTINATION_OPTIONS.find(
       (d) => d.city.toLowerCase() === selectedDestinationCity.toLowerCase(),
     );
     return match ? (getHubById(match.hubId) ?? null) : null;
-  }, [activeRecord, selectedDestinationCity]);
+  }, [primaryRecord, selectedDestinationCity]);
 
   const distanceKm = useMemo(() => {
     if (!activeOriginHub || !activeDestHub) return null;
@@ -337,20 +249,6 @@ function RouteDashboardInner() {
       haversineKm(activeOriginHub.lat, activeOriginHub.lng, activeDestHub.lat, activeDestHub.lng),
     );
   }, [activeOriginHub, activeDestHub]);
-
-  const activeEstimate = activeRecord ? computeTariffEstimate(activeRecord, weightKg) : null;
-  const activeCarrier = activeRecord ? (getCarrierById(activeRecord.carrierId) ?? null) : null;
-
-  const handleCloseDrawer = useCallback(() => {
-    setDetailsDrawerOpen(false);
-    if (openedDrawerFromMobileSheetRef.current) {
-      openedDrawerFromMobileSheetRef.current = false;
-      setMobileSheetOpen(true);
-    }
-    requestAnimationFrame(() => {
-      detailTriggerRef.current?.focus();
-    });
-  }, []);
 
   const expandAndFocusDestination = useCallback(() => {
     setSearchExpanded(true);
@@ -372,7 +270,7 @@ function RouteDashboardInner() {
     return () => window.removeEventListener('pointerdown', onPointerDown);
   }, []);
 
-  // Global keyboard shortcuts: "/" focuses destination search (F16); Escape dismisses popovers/sheet
+  // Silent "/" power shortcut to focus destination + Escape dismissal
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey) {
@@ -412,7 +310,7 @@ function RouteDashboardInner() {
       navigator.geolocation.getCurrentPosition(
         (pos) => {
           setGpsLoading(false);
-          applyGpsCoordinates(pos.coords.latitude, pos.coords.longitude, 'Lokasi GPS Perangkat');
+          applyGpsCoordinates(pos.coords.latitude, pos.coords.longitude, 'Lokasi GPS');
         },
         () => {
           setGpsLoading(false);
@@ -436,7 +334,6 @@ function RouteDashboardInner() {
     }
   };
 
-  // Enforce onBlur exact case-insensitive commit or inline validation error (F3)
   const handleDestinationBlur = (e: React.FocusEvent<HTMLDivElement>) => {
     const nextFocused = e.relatedTarget as Node | null;
     if (nextFocused && destContainerRef.current?.contains(nextFocused)) {
@@ -459,7 +356,6 @@ function RouteDashboardInner() {
       setDestinationInput(exactMatch.city);
       setSelectedDestinationCity(exactMatch.city);
       setDestError(null);
-      // Only collapse automatically when the user actually changed/committed a new destination
       if (originCode && changedDestination) {
         setSearchExpanded(false);
       }
@@ -505,98 +401,57 @@ function RouteDashboardInner() {
     }
   };
 
-  const handleCarrierKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>, idx: number) => {
-    if (matchedRecords.length === 0) return;
-    if (e.key === 'ArrowDown' || e.key === 'ArrowRight') {
-      e.preventDefault();
-      const next = (idx + 1) % matchedRecords.length;
-      setSelectedRecordId(matchedRecords[next].recordId);
-      carrierRowRefs.current[next]?.focus();
-    } else if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') {
-      e.preventDefault();
-      const prev = (idx - 1 + matchedRecords.length) % matchedRecords.length;
-      setSelectedRecordId(matchedRecords[prev].recordId);
-      carrierRowRefs.current[prev]?.focus();
-    } else if (e.key === 'Home') {
-      e.preventDefault();
-      setSelectedRecordId(matchedRecords[0].recordId);
-      carrierRowRefs.current[0]?.focus();
-    } else if (e.key === 'End') {
-      e.preventDefault();
-      const last = matchedRecords.length - 1;
-      setSelectedRecordId(matchedRecords[last].recordId);
-      carrierRowRefs.current[last]?.focus();
-    }
-  };
-
   const handleClearRoute = () => {
     setOriginCode('');
     setDestinationInput('');
     setSelectedDestinationCity('');
     setDestError(null);
     setUserLocation(null);
-    setSelectedRecordId('');
-    setDetailsDrawerOpen(false);
     setSearchExpanded(true);
   };
 
-  const visualizerHref = activeRecord
-    ? `/cargo-visualizer?record=${encodeURIComponent(activeRecord.recordId)}&weight=${weightKg}`
-    : '/cargo-visualizer';
+  const nextStageHref =
+    originCode && selectedDestinationCity
+      ? `/cargo-visualizer?origin=${encodeURIComponent(originCode)}&dest=${encodeURIComponent(selectedDestinationCity)}`
+      : '/cargo-visualizer';
 
-  const activeDestCode = activeDestHub ? activeDestHub.id.replace('HUB-', '') : 'DST';
-
-  const sliderFillPct = Math.max(
-    0,
-    Math.min(
-      100,
-      ((Math.min(SLIDER_MAX_KG, Math.max(SLIDER_MIN_KG, weightKg)) - SLIDER_MIN_KG) /
-        (SLIDER_MAX_KG - SLIDER_MIN_KG)) *
-        100,
-    ),
-  );
-
-  const showCollapsedRouteBar = routeActive && !searchExpanded;
+  const showCollapsedRouteCard = routeActive && !searchExpanded;
 
   return (
     <div className="flex h-screen flex-col overflow-hidden bg-[#f8fafc] text-[#182534]">
-      {/* Accessible Skip Links (F2) */}
       <a
         href="#route-planner-panel"
         className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-2 focus:z-[60] focus:rounded-lg focus:bg-[#183153] focus:px-3.5 focus:py-2 focus:text-xs focus:font-semibold focus:text-white focus:shadow-lg"
       >
-        Lewati ke Perencana Rute
+        Lewati ke Pemilihan Rute
       </a>
 
-      <Navbar visualizerHref={visualizerHref} />
+      <Navbar />
 
-      {/* Screen-reader live region for route and tariff updates */}
+      {/* Screen-reader live region */}
       <div className="sr-only" aria-live="polite" aria-atomic="true">
-        {routeActive && activeRecord && activeEstimate
-          ? `Rute ${activeOriginHub?.originCity} ke ${activeRecord.destinationCityRaw}, ${matchedRecords.length} opsi carrier, estimasi ${formatIdr(activeEstimate.totalEstimateIdr)} untuk ${activeEstimate.chargeableWeightKg} kilogram, estimasi waktu ${formatLeadTime(activeRecord.leadTimeRaw)}.`
+        {routeActive && corridorSummary
+          ? `Rute ${activeOriginHub?.originCity} ke ${selectedDestinationCity}, ${corridorSummary.serviceCount} layanan tersedia mulai ${formatIdr(corridorSummary.lowestTariff)} per kilogram, estimasi ${corridorSummary.fastestLeadTime}.`
           : 'Peta interaktif Nusantara Cargo siap digunakan.'}
       </div>
 
-      {/* Main Interactive Workspace: Route Planner precedes Map in DOM order (F2) */}
       <main className="relative flex-1 overflow-hidden">
-        {/* UNIFIED ROUTE FINDER PANEL: Left Floating Card (sm+) / Stage-2 Bottom Sheet (< 640px) */}
+        {/* FLOATING ROUTE PANEL (sm+) / BOTTOM SHEET (< 640px) */}
         <section
           id="route-planner-panel"
-          aria-label="Perencana Rute Kargo"
+          aria-label="Pilih rute pengiriman"
           className={`${
             mobileSheetOpen
-              ? 'flex absolute bottom-0 left-0 right-0 z-30 max-h-[78vh] rounded-t-2xl border-t shadow-[0_-12px_32px_rgba(15,23,42,0.18)]'
+              ? 'flex absolute bottom-0 left-0 right-0 z-30 max-h-[82vh] rounded-t-2xl border-t shadow-[0_-12px_32px_rgba(15,23,42,0.16)]'
               : 'hidden sm:flex'
-          } ${
-            routeActive ? 'overflow-hidden' : 'overflow-visible'
-          } flex-col border-slate-200/90 bg-white/95 backdrop-blur-md sm:absolute sm:bottom-auto sm:left-4 sm:right-auto sm:top-4 sm:z-30 sm:max-h-[calc(100%-2rem)] sm:w-[420px] sm:rounded-2xl sm:border sm:shadow-[0_12px_32px_rgba(15,23,42,0.12)]`}
+          } flex-col border-slate-200/90 bg-white/96 backdrop-blur-md sm:absolute sm:bottom-auto sm:left-4 sm:right-auto sm:top-4 sm:z-30 sm:w-[388px] sm:rounded-2xl sm:border sm:shadow-[0_12px_32px_rgba(15,23,42,0.1)]`}
         >
-          {/* Mobile Sheet Header: 1 single 44px drag handle + 1 single 44x44px close button (F9) */}
+          {/* Mobile Sheet Handle */}
           <div className="flex shrink-0 items-center justify-between border-b border-slate-100 px-3 sm:hidden">
             <button
               type="button"
               onClick={() => setMobileSheetOpen(false)}
-              aria-label="Tarik turun untuk menutup lembar rute"
+              aria-label="Tutup panel rute"
               className="flex h-11 flex-1 items-center justify-center"
             >
               <span className="h-1.5 w-11 rounded-full bg-slate-300" />
@@ -604,115 +459,182 @@ function RouteDashboardInner() {
             <button
               type="button"
               onClick={() => setMobileSheetOpen(false)}
-              aria-label="Tutup panel rute"
-              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100 hover:text-[#182534]"
+              aria-label="Tutup panel"
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-[#182534]"
             >
               <X className="h-4 w-4" />
             </button>
           </div>
 
-          {/* TOP AREA: Collapsed Active Route Bar OR Full Search Form (F5, F7) */}
-          {showCollapsedRouteBar && activeOriginHub ? (
-            <div
-              data-testid="collapsed-route-bar"
-              className="shrink-0 border-b border-slate-200/90 bg-white px-4 py-3"
-            >
-              <div className="flex items-center justify-between gap-2">
+          {showCollapsedRouteCard && activeOriginHub ? (
+            /* ACTIVE ROUTE SUMMARY CARD: Calm, spacious, zero clutter */
+            <div data-testid="active-route-summary" className="p-4">
+              {/* Route Title + Edit/Reset */}
+              <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-1.5 text-sm font-bold text-[#183153]">
+                  <div className="flex flex-wrap items-center gap-1.5 text-[15px] font-bold tracking-tight text-[#183153]">
                     <span>{activeOriginHub.originCity}</span>
-                    <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-xs font-semibold text-[#b34220]">
-                      {activeOriginHub.originUnlocode}
-                    </span>
                     <span className="text-slate-400" aria-hidden="true">
                       →
                     </span>
                     <span className="truncate">{selectedDestinationCity}</span>
                   </div>
-                  <div className="mt-0.5 flex items-center gap-2 text-xs text-slate-600">
-                    <span className="truncate">{activeOriginHub.hubName}</span>
+                  <p className="mt-0.5 truncate text-xs text-slate-500">
+                    {activeOriginHub.hubName}
                     {distanceKm !== null && (
-                      <span
-                        title="Jarak garis lurus antar hub (Haversine)"
-                        className="shrink-0 font-mono font-semibold text-[#183153] tabular-nums"
-                      >
+                      <span className="font-mono text-slate-600 tabular-nums">
+                        {' '}
                         · ~{distanceKm.toLocaleString('id-ID')} km
                       </span>
                     )}
-                  </div>
+                  </p>
                 </div>
 
-                <div className="flex shrink-0 items-center gap-1.5">
+                <div className="flex shrink-0 items-center gap-1">
                   <button
                     type="button"
                     onClick={() => {
                       setSearchExpanded(true);
                       requestAnimationFrame(() => destInputRef.current?.focus());
                     }}
-                    className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 text-xs font-semibold text-[#183153] transition hover:border-[#183153] hover:bg-white sm:min-h-[34px] sm:px-2.5"
+                    className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-xs font-semibold text-[#183153] transition hover:border-slate-300 hover:bg-white"
                   >
-                    <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                    <Pencil className="h-3 w-3" aria-hidden="true" />
                     Ubah
                   </button>
                   <button
                     type="button"
                     onClick={handleClearRoute}
                     aria-label="Reset rute"
-                    className="flex h-11 w-11 items-center justify-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-[#182534] sm:h-[34px] sm:w-[34px]"
+                    title="Reset rute"
+                    className="flex h-[34px] w-[34px] items-center justify-center rounded-lg text-slate-400 transition hover:bg-slate-100 hover:text-[#182534]"
                   >
                     <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
                   </button>
                 </div>
               </div>
+
+              {corridorSummary ? (
+                <>
+                  {/* Quiet 2-column Route Overview */}
+                  <div className="mt-4 grid grid-cols-2 gap-3 rounded-xl bg-slate-50 px-3.5 py-3">
+                    <div>
+                      <span className="block text-xs text-slate-500">Tarif mulai</span>
+                      <span className="mt-1 block font-mono text-base font-bold text-[#183153] tabular-nums">
+                        {formatIdr(corridorSummary.lowestTariff)}
+                        <span className="text-xs font-medium text-slate-500">/kg</span>
+                      </span>
+                    </div>
+                    <div className="border-l border-slate-200/80 pl-3">
+                      <span className="block text-xs text-slate-500">Estimasi tiba</span>
+                      <span className="mt-1 flex items-center gap-1.5 font-mono text-sm font-bold text-[#182534] tabular-nums">
+                        <Clock className="h-3.5 w-3.5 shrink-0 text-[#b34220]" aria-hidden="true" />
+                        {corridorSummary.fastestLeadTime}
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Available Modes & Service Count */}
+                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {corridorSummary.uniqueModes.map((mode) => {
+                        const palette = getModePalette(mode);
+                        return (
+                          <span
+                            key={mode}
+                            className="rounded-md px-2 py-0.5 text-xs font-semibold"
+                            style={{
+                              backgroundColor: palette.bgTint,
+                              color: palette.color,
+                            }}
+                          >
+                            {palette.labelShort}
+                          </span>
+                        );
+                      })}
+                    </div>
+                    <span className="text-xs text-slate-500">
+                      {corridorSummary.serviceCount} layanan tersedia
+                    </span>
+                  </div>
+
+                  {/* Single Primary CTA to Stage 2 */}
+                  <Link
+                    href={nextStageHref}
+                    className="mt-4 flex min-h-[44px] w-full items-center justify-between rounded-xl bg-[#c44d29] px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition hover:bg-[#a93f1f]"
+                  >
+                    <span>Atur Muatan &amp; Cek Harga</span>
+                    <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  </Link>
+                </>
+              ) : (
+                /* No direct route from selected origin */
+                <div className="mt-4 rounded-xl border border-[#ebd3a3] bg-[#fdf6e7] p-3.5 text-xs text-[#6e4607]">
+                  <p className="font-semibold text-[#182534]">
+                    Rute langsung dari {activeOriginHub.originCity} ke {selectedDestinationCity}{' '}
+                    belum tersedia.
+                  </p>
+                  {alternativeOriginsForDest.length > 0 && (
+                    <div className="mt-2.5 flex flex-wrap gap-1.5">
+                      {alternativeOriginsForDest.map((alt) => (
+                        <button
+                          key={alt.originUnlocode}
+                          type="button"
+                          onClick={() => setOriginCode(alt.originUnlocode)}
+                          className="inline-flex min-h-[34px] items-center rounded-lg bg-[#183153] px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-[#c44d29]"
+                        >
+                          Coba dari {alt.originCity}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           ) : (
-            <div
-              className={`shrink-0 bg-white p-4 ${
-                routeActive ? 'border-b border-slate-200/90' : 'rounded-2xl'
-              }`}
-            >
+            /* SEARCH FORM STATE */
+            <div className="p-4">
               <div className="flex items-center justify-between gap-2">
-                <h1 className="text-base font-bold tracking-tight text-[#183153]">
-                  Cek Rute &amp; Tarif Kargo
+                <h1 className="text-[15px] font-bold tracking-tight text-[#183153]">
+                  Pilih Rute
                 </h1>
-                <div className="flex items-center gap-1.5">
+                <div className="flex items-center gap-1">
                   {routeActive && (
                     <button
                       type="button"
                       onClick={() => setSearchExpanded(false)}
-                      className="inline-flex min-h-[44px] items-center rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-xs font-semibold text-[#183153] transition hover:bg-slate-100 sm:min-h-[30px]"
+                      className="inline-flex min-h-[30px] items-center rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-xs font-semibold text-[#183153] transition hover:bg-slate-100"
                     >
-                      Ringkas
+                      Selesai
                     </button>
                   )}
                   {(originCode || selectedDestinationCity || destinationInput) && (
                     <button
                       type="button"
                       onClick={handleClearRoute}
-                      className="inline-flex min-h-[44px] items-center gap-1 rounded-lg px-2.5 text-xs font-medium text-slate-600 transition hover:bg-slate-100 hover:text-[#182534] sm:min-h-[30px]"
+                      className="inline-flex min-h-[30px] items-center gap-1 rounded-lg px-2 text-xs font-medium text-slate-500 transition hover:bg-slate-100 hover:text-[#182534]"
                     >
-                      <X className="h-3.5 w-3.5" aria-hidden="true" />
                       Reset
                     </button>
                   )}
                 </div>
               </div>
 
-              <div className="mt-3 space-y-3">
-                {/* Single 4-Hub Segmented Control + 1-Line Port Subtitle (F5) */}
+              <div className="mt-3.5 space-y-3.5">
+                {/* Origin Hub Selector */}
                 <div>
                   <div className="mb-1.5 flex items-center justify-between gap-2">
                     <span id="origin-hub-label" className="text-xs font-semibold text-slate-600">
-                      Hub Asal Pengiriman
+                      Asal
                     </span>
                     <button
                       type="button"
                       onClick={handleUseMyLocation}
                       disabled={gpsLoading}
-                      className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg bg-slate-100 px-2.5 text-xs font-semibold text-[#183153] transition hover:bg-slate-200/80 disabled:opacity-60 sm:min-h-[30px]"
+                      className="inline-flex min-h-[30px] items-center gap-1 rounded-lg px-2 text-xs font-semibold text-[#183153] transition hover:bg-slate-100 disabled:opacity-60"
                     >
                       <Crosshair className="h-3.5 w-3.5 text-[#b34220]" aria-hidden="true" />
-                      {gpsLoading ? 'Mendeteksi...' : 'Gunakan Lokasi Saya'}
+                      {gpsLoading ? 'Mendeteksi...' : 'Lokasi saya'}
                     </button>
                   </div>
 
@@ -732,7 +654,7 @@ function RouteDashboardInner() {
                             setOriginCode(oh.originUnlocode);
                             setUserLocation(null);
                           }}
-                          className={`min-h-[44px] rounded-lg px-2 py-1.5 text-center text-xs transition sm:min-h-[34px] ${
+                          className={`min-h-[36px] rounded-lg px-2 py-1.5 text-center text-xs transition ${
                             active
                               ? 'bg-white font-semibold text-[#183153] shadow-xs'
                               : 'font-medium text-slate-600 hover:text-[#183153]'
@@ -744,24 +666,15 @@ function RouteDashboardInner() {
                     })}
                   </div>
 
-                  {/* 1-Line Origin Hub & UN/LOCODE Subtitle */}
-                  <p className="mt-1.5 truncate text-xs text-slate-600">
-                    {activeOriginHub ? (
-                      <>
-                        <span className="font-mono font-semibold text-[#b34220]">
-                          {activeOriginHub.originUnlocode}
-                        </span>
-                        <span className="mx-1.5 text-slate-400">—</span>
-                        <span>{activeOriginHub.hubName}</span>
-                      </>
-                    ) : (
-                      <span>Pilih salah satu dari 4 hub asal domestik</span>
-                    )}
-                  </p>
+                  {activeOriginHub && (
+                    <p className="mt-1.5 truncate text-xs text-slate-500">
+                      {activeOriginHub.hubName}
+                    </p>
+                  )}
 
                   {userLocation && activeOriginHub && (
                     <p className="mt-1.5 rounded-lg bg-[#ecf7fa] px-2.5 py-1.5 text-xs text-[#0e7490]">
-                      <strong>{userLocation.label}</strong> → Hub terdekat:{' '}
+                      Hub terdekat dari <strong>{userLocation.label}</strong>:{' '}
                       <strong>{activeOriginHub.originCity}</strong> (
                       <span className="font-mono tabular-nums">
                         {userLocation.nearestDistanceKm} km
@@ -773,12 +686,12 @@ function RouteDashboardInner() {
                   {gpsPickerOpen && (
                     <div className="mt-2 rounded-xl border border-slate-200 bg-slate-50 p-3">
                       <div className="flex items-center justify-between text-xs font-semibold text-[#183153]">
-                        <span>Izin GPS tidak aktif — pilih titik uji lokasi:</span>
+                        <span>Pilih lokasi terdekat:</span>
                         <button
                           type="button"
                           onClick={() => setGpsPickerOpen(false)}
-                          className="flex h-11 w-11 -mr-1.5 -my-1.5 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-200/70 hover:text-[#182534] sm:h-9 sm:w-9 sm:mr-0 sm:my-0"
-                          aria-label="Tutup pilihan titik uji lokasi"
+                          className="flex h-7 w-7 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-200/70"
+                          aria-label="Tutup pilihan lokasi"
                         >
                           <X className="h-3.5 w-3.5" />
                         </button>
@@ -789,7 +702,7 @@ function RouteDashboardInner() {
                             key={preset.label}
                             type="button"
                             onClick={() => applyGpsCoordinates(preset.lat, preset.lng, preset.label)}
-                            className="min-h-[44px] rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-left text-xs font-medium text-[#182534] transition hover:border-[#183153] hover:text-[#183153] sm:min-h-[34px]"
+                            className="min-h-[34px] rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-left text-xs font-medium text-[#182534] transition hover:border-[#183153] hover:text-[#183153]"
                           >
                             {preset.label}
                           </button>
@@ -799,23 +712,14 @@ function RouteDashboardInner() {
                   )}
                 </div>
 
-                {/* Destination Combobox with Island Grouping & Blur Validation (F3, F16) */}
-                <div
-                  ref={destContainerRef}
-                  onBlur={handleDestinationBlur}
-                  className="relative"
-                >
-                  <div className="mb-1.5 flex items-center justify-between">
-                    <label
-                      htmlFor="destination-city-input"
-                      className="text-xs font-semibold text-slate-600"
-                    >
-                      Kota Tujuan
-                    </label>
-                    <span className="hidden text-xs text-slate-500 sm:inline">
-                      Tekan <kbd className="rounded border border-slate-200 bg-slate-50 px-1 font-mono text-xs text-slate-600">/</kbd> untuk cari
-                    </span>
-                  </div>
+                {/* Destination Combobox */}
+                <div ref={destContainerRef} onBlur={handleDestinationBlur} className="relative">
+                  <label
+                    htmlFor="destination-city-input"
+                    className="mb-1.5 block text-xs font-semibold text-slate-600"
+                  >
+                    Tujuan
+                  </label>
                   <div className="relative">
                     <MapPin
                       className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#b34220]"
@@ -849,9 +753,9 @@ function RouteDashboardInner() {
                           setSelectedDestinationCity('');
                         }
                       }}
-                      placeholder="Cari kota tujuan (Makassar, Medan...)"
+                      placeholder="Cari kota tujuan"
                       autoComplete="off"
-                      className={`min-h-[44px] w-full rounded-xl border bg-slate-50 py-2 pl-9 pr-10 text-sm font-medium text-[#182534] placeholder:text-slate-500 transition focus:bg-white sm:min-h-[40px] ${
+                      className={`min-h-[42px] w-full rounded-xl border bg-slate-50 py-2 pl-9 pr-10 text-sm font-medium text-[#182534] placeholder:text-slate-400 transition focus:bg-white ${
                         destError
                           ? 'border-[#b32d14] bg-[#fdf1ed]/40'
                           : 'border-slate-200 focus:border-[#183153]'
@@ -867,7 +771,7 @@ function RouteDashboardInner() {
                           setDestDropdownOpen(true);
                           destInputRef.current?.focus();
                         }}
-                        className="absolute right-0.5 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-200/70 hover:text-[#182534] sm:right-1.5 sm:h-8 sm:w-8"
+                        className="absolute right-1 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-200/70 hover:text-[#182534]"
                         aria-label="Hapus kota tujuan"
                       >
                         <X className="h-4 w-4" />
@@ -889,19 +793,19 @@ function RouteDashboardInner() {
                     <div
                       id="destination-suggestions-listbox"
                       role="listbox"
-                      aria-label="Daftar kota tujuan dikelompokkan menurut pulau"
+                      aria-label="Daftar kota tujuan"
                       className="absolute left-0 right-0 top-[calc(100%+6px)] z-50 max-h-60 overflow-y-auto rounded-xl border border-slate-200 bg-white py-1.5 shadow-[0_12px_28px_rgba(15,23,42,0.14)]"
                     >
                       {groupedDestinations.flat.length === 0 ? (
-                        <div className="px-3 py-3 text-xs text-slate-600">
-                          Kota &ldquo;{destinationInput}&rdquo; tidak ditemukan dalam daftar tujuan.
+                        <div className="px-3 py-3 text-xs text-slate-500">
+                          Kota &ldquo;{destinationInput}&rdquo; tidak ditemukan.
                         </div>
                       ) : (
                         groupedDestinations.groups.map((group) => (
                           <div key={group.island} role="presentation">
                             <div
                               role="presentation"
-                              className="sticky top-0 bg-slate-50/95 px-3 py-1 text-xs font-semibold text-slate-600 backdrop-blur-xs"
+                              className="sticky top-0 bg-slate-50/95 px-3 py-1 text-[11px] font-semibold text-slate-500 backdrop-blur-xs"
                             >
                               {group.island}
                             </div>
@@ -912,25 +816,20 @@ function RouteDashboardInner() {
                                 type="button"
                                 role="option"
                                 aria-selected={flatIndex === activeDestIdx}
-                                onMouseDown={(e) => {
-                                  // Prevent blur firing before click commits selection
-                                  e.preventDefault();
-                                }}
+                                onMouseDown={(e) => e.preventDefault()}
                                 onClick={() => handlePickDestination(opt.city)}
-                                className={`flex min-h-[44px] w-full items-center justify-between px-3 py-2 text-left text-xs transition sm:min-h-[38px] ${
-                                  flatIndex === activeDestIdx
-                                    ? 'bg-slate-100'
-                                    : 'hover:bg-slate-50'
+                                className={`flex min-h-[38px] w-full items-center justify-between px-3 py-2 text-left text-xs transition ${
+                                  flatIndex === activeDestIdx ? 'bg-slate-100' : 'hover:bg-slate-50'
                                 }`}
                               >
                                 <div className="min-w-0 pr-2">
                                   <span className="font-semibold text-[#182534]">{opt.city}</span>
-                                  <div className="truncate text-xs text-slate-500">
+                                  <div className="truncate text-[11px] text-slate-500">
                                     {opt.hubName}
                                   </div>
                                 </div>
-                                <span className="shrink-0 rounded-md bg-slate-100 px-2 py-0.5 font-mono text-xs font-semibold text-[#183153] tabular-nums">
-                                  {opt.routeCount} rute
+                                <span className="shrink-0 text-[11px] font-medium text-slate-500 tabular-nums">
+                                  {opt.routeCount} layanan
                                 </span>
                               </button>
                             ))}
@@ -942,21 +841,18 @@ function RouteDashboardInner() {
                 </div>
               </div>
 
-              {/* Inline prompt if destination picked before origin */}
+              {/* Prompt if destination chosen before origin */}
               {selectedDestinationCity && !originCode && (
-                <p className="mt-3 rounded-lg border border-[#ebd3a3] bg-[#fdf6e7] px-3 py-2 text-xs font-medium text-[#7c4d07]">
-                  Pilih salah satu hub asal di atas (atau klik <strong>Gunakan Lokasi Saya</strong>)
-                  untuk menampilkan rute ke <strong>{selectedDestinationCity}</strong>.
+                <p className="mt-3 rounded-lg bg-[#fdf6e7] px-3 py-2 text-xs font-medium text-[#7c4d07]">
+                  Pilih asal pengiriman di atas untuk melihat rute ke{' '}
+                  <strong>{selectedDestinationCity}</strong>.
                 </p>
               )}
 
-              {/* Resting State Guidance: 4 Single-Row Popular Destinations (F13, F19) */}
+              {/* Popular Destinations (Resting State) */}
               {!routeActive && (
-                <div className="mt-3 border-t border-slate-100 pt-3">
-                  <div className="flex items-center justify-between text-xs font-medium text-slate-600">
-                    <span>Tujuan populer:</span>
-                    <span>Atau klik hub di peta</span>
-                  </div>
+                <div className="mt-3.5 border-t border-slate-100 pt-3">
+                  <span className="block text-xs font-medium text-slate-500">Tujuan populer</span>
                   <div className="mt-2 grid grid-cols-4 gap-1.5">
                     {POPULAR_DESTINATIONS.map((city) => {
                       const selected =
@@ -968,10 +864,10 @@ function RouteDashboardInner() {
                           type="button"
                           aria-pressed={selected}
                           onClick={() => handlePickDestination(city)}
-                          className={`min-h-[44px] truncate rounded-lg border px-2 py-1.5 text-center text-xs font-semibold transition sm:min-h-[34px] ${
+                          className={`min-h-[34px] truncate rounded-lg border px-2 py-1.5 text-center text-xs font-semibold transition ${
                             selected
                               ? 'border-[#c44d29] bg-[#fef6f3] text-[#b34220]'
-                              : 'border-slate-200 bg-slate-50 text-[#183153] hover:border-[#183153] hover:bg-white'
+                              : 'border-slate-200 bg-slate-50 text-[#183153] hover:border-slate-300 hover:bg-white'
                           }`}
                         >
                           {city}
@@ -983,403 +879,14 @@ function RouteDashboardInner() {
               )}
             </div>
           )}
-
-          {/* MIDDLE SCROLLABLE BODY: Active Route Results, Weight Control & Carrier Comparison */}
-          {routeActive && (
-            <div className="relative flex min-h-0 flex-1 flex-col">
-              <div className="flex-1 overflow-y-auto bg-slate-50/70">
-                {matchedRecords.length === 0 ? (
-                  <div className="p-4">
-                    <div className="rounded-xl border border-[#ebd3a3] bg-[#fdf6e7] p-3.5 text-xs text-[#5c3d0c]">
-                      <p className="font-semibold text-[#182534]">
-                        Belum ada rute langsung dari {activeOriginHub?.originCity} ke{' '}
-                        {selectedDestinationCity}.
-                      </p>
-                      <p className="mt-1 text-slate-700">
-                        Dataset 21 tabel saat ini melayani kota tujuan tersebut dari hub asal
-                        berikut:
-                      </p>
-                      {alternativeOriginsForDest.length > 0 && (
-                        <div className="mt-2.5 flex flex-wrap gap-1.5">
-                          {alternativeOriginsForDest.map((alt) => (
-                            <button
-                              key={alt.originUnlocode}
-                              type="button"
-                              onClick={() => setOriginCode(alt.originUnlocode)}
-                              className="inline-flex min-h-[44px] items-center gap-1 rounded-lg bg-[#183153] px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-[#c44d29] sm:min-h-[34px]"
-                            >
-                              Pindah ke {alt.originCity} ({alt.originUnlocode})
-                            </button>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                ) : (
-                  activeRecord &&
-                  activeEstimate && (
-                    <div className="divide-y divide-slate-100 pb-4">
-                      {/* KPI Summary Strip: Estimasi Biaya (+ inline Min. kg badge) & Estimasi Waktu (F11, F19) */}
-                      <div className="bg-white px-4 py-3.5">
-                        <div className="grid grid-cols-2 gap-3 rounded-xl bg-slate-50 px-3.5 py-3">
-                          <div className="min-w-0">
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              <span className="text-xs font-medium text-slate-600">
-                                Estimasi Biaya
-                              </span>
-                              {activeEstimate.minWeightApplied && (
-                                <span
-                                  data-testid="kpi-min-weight-badge"
-                                  className="rounded bg-[#fdf6e7] px-1.5 py-0.5 font-mono text-xs font-semibold text-[#855206] tabular-nums"
-                                >
-                                  Min. {activeRecord.minWeightKg} kg
-                                </span>
-                              )}
-                            </div>
-                            <span className="mt-1 block font-mono text-lg font-bold text-[#183153] tabular-nums">
-                              {formatIdr(activeEstimate.totalEstimateIdr)}
-                            </span>
-                            <span className="mt-0.5 block font-mono text-xs text-slate-600 tabular-nums">
-                              {activeEstimate.chargeableWeightKg.toLocaleString('id-ID')} kg terhitung
-                            </span>
-                          </div>
-                          <div className="min-w-0 border-l border-slate-200 pl-3">
-                            <span className="block text-xs font-medium text-slate-600">
-                              Estimasi Waktu
-                            </span>
-                            <span className="mt-1 flex items-center gap-1.5 font-mono text-sm font-bold text-[#182534] tabular-nums">
-                              <Clock className="h-3.5 w-3.5 shrink-0 text-[#b34220]" aria-hidden="true" />
-                              {formatLeadTime(activeRecord.leadTimeRaw)}
-                            </span>
-                            <span className="mt-0.5 block truncate text-xs text-slate-600">
-                              {activeCarrier?.carrierBrand}
-                            </span>
-                          </div>
-                        </div>
-                      </div>
-
-                      {/* Custom Filled-Track Weight Control + 4 Presets + Out-of-Range Notice (F12) */}
-                      <div className="bg-white px-4 py-3.5">
-                        <div className="flex items-center justify-between gap-2">
-                          <label
-                            htmlFor="cargo-weight-range"
-                            className="flex items-center gap-1.5 text-xs font-semibold text-[#183153]"
-                          >
-                            <Scale className="h-3.5 w-3.5 text-[#b34220]" aria-hidden="true" />
-                            Berat Barang (kg)
-                          </label>
-                          <div className="flex items-center gap-1.5">
-                            <input
-                              id="cargo-weight-number"
-                              name="cargoWeightKg"
-                              type="number"
-                              min={1}
-                              max={WEIGHT_MAX_KG}
-                              value={weightDraft}
-                              onChange={(e) => {
-                                const raw = e.target.value;
-                                setWeightDraft(raw);
-                                if (raw.trim() === '') return;
-                                const { clamped, notice } = evaluateWeightInput(Number(raw));
-                                setWeightKg(clamped);
-                                setWeightNotice(notice);
-                              }}
-                              onBlur={() => {
-                                commitWeight(Number(weightDraft));
-                              }}
-                              aria-label="Input berat barang dalam kilogram"
-                              className="min-h-[44px] w-24 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-right font-mono text-xs font-bold text-[#183153] tabular-nums transition focus:border-[#183153] focus:bg-white sm:min-h-[36px]"
-                            />
-                            <span className="font-mono text-xs text-slate-600">kg</span>
-                          </div>
-                        </div>
-
-                        {/* Filled-Track Range Slider + Linearly Aligned Scale Ticks */}
-                        <div className="mt-3">
-                          <input
-                            id="cargo-weight-range"
-                            type="range"
-                            min={SLIDER_MIN_KG}
-                            max={SLIDER_MAX_KG}
-                            step={10}
-                            value={Math.min(SLIDER_MAX_KG, Math.max(SLIDER_MIN_KG, weightKg))}
-                            onChange={(e) => commitWeight(Number(e.target.value))}
-                            style={{
-                              background: `linear-gradient(to right, #c44d29 0%, #c44d29 ${sliderFillPct}%, #e2e8f0 ${sliderFillPct}%, #e2e8f0 100%)`,
-                            }}
-                            className="nc-weight-slider w-full"
-                          />
-                          <div className="relative mt-1 h-4 font-mono text-xs text-slate-500 tabular-nums">
-                            <span className="absolute left-0">10 kg</span>
-                            <span className="absolute left-[19.8%] -translate-x-1/2">1 rb</span>
-                            <span className="absolute left-[49.9%] -translate-x-1/2">2,5 rb</span>
-                            <span className="absolute right-0">5 rb</span>
-                          </div>
-                        </div>
-
-                        {/* 4 Concise Weight Preset Chips (F12) */}
-                        <div
-                          className="mt-2.5 grid grid-cols-4 gap-1.5"
-                          role="group"
-                          aria-label="Pilih cepat berat barang"
-                        >
-                          {WEIGHT_PRESETS.map((preset) => (
-                            <button
-                              key={preset}
-                              data-testid="weight-preset-chip"
-                              type="button"
-                              aria-pressed={weightKg === preset}
-                              onClick={() => commitWeight(preset)}
-                              className={`min-h-[44px] rounded-lg border px-2 py-1 font-mono text-xs font-semibold tabular-nums transition sm:min-h-[32px] ${
-                                weightKg === preset
-                                  ? 'border-[#183153] bg-[#183153] text-white'
-                                  : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-[#183153] hover:bg-white'
-                              }`}
-                            >
-                              {preset >= 1000 ? `${preset / 1000} ton` : `${preset} kg`}
-                            </button>
-                          ))}
-                        </div>
-
-                        {weightNotice && (
-                          <p
-                            data-testid="weight-range-notice"
-                            role="status"
-                            className="mt-2 rounded-lg border border-[#ebd3a3] bg-[#fdf6e7] px-2.5 py-1.5 text-xs font-medium text-[#7c4d07]"
-                          >
-                            {weightNotice}
-                          </p>
-                        )}
-
-                        <p className="mt-2.5 font-mono text-xs text-slate-600 tabular-nums">
-                          Rumus: {formatIdr(activeRecord.tariffIdrParsed)}/kg ×{' '}
-                          {activeEstimate.chargeableWeightKg.toLocaleString('id-ID')} kg
-                        </p>
-                      </div>
-
-                      {/* Accessible Carrier Comparison Table (F10, F18) */}
-                      <div className="px-4 py-3.5">
-                        <div className="mb-2.5 flex items-center justify-between gap-2">
-                          <h2 className="text-xs font-bold text-[#183153]">
-                            Pilihan Carrier &amp; Moda ({matchedRecords.length})
-                          </h2>
-                          <div
-                            role="group"
-                            aria-label="Urutkan carrier"
-                            className="inline-flex rounded-lg bg-slate-200/75 p-0.5 text-xs"
-                          >
-                            <button
-                              type="button"
-                              aria-pressed={sortBy === 'cheapest'}
-                              onClick={() => setSortBy('cheapest')}
-                              className={`min-h-[44px] rounded-md px-3 py-1 font-semibold transition sm:min-h-[28px] sm:px-2.5 ${
-                                sortBy === 'cheapest'
-                                  ? 'bg-white text-[#183153] shadow-xs'
-                                  : 'text-slate-600 hover:text-[#183153]'
-                              }`}
-                            >
-                              Termurah
-                            </button>
-                            <button
-                              type="button"
-                              aria-pressed={sortBy === 'fastest'}
-                              onClick={() => setSortBy('fastest')}
-                              className={`min-h-[44px] rounded-md px-3 py-1 font-semibold transition sm:min-h-[28px] sm:px-2.5 ${
-                                sortBy === 'fastest'
-                                  ? 'bg-white text-[#183153] shadow-xs'
-                                  : 'text-slate-600 hover:text-[#183153]'
-                              }`}
-                            >
-                              Tercepat
-                            </button>
-                          </div>
-                        </div>
-
-                        <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
-                          {/* Desktop Fixed-Column Header Strip */}
-                          <div
-                            aria-hidden="true"
-                            className="hidden grid-cols-[minmax(0,1fr)_82px_68px_90px] items-center gap-1.5 border-b border-slate-100 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-600 sm:grid"
-                          >
-                            <span>Carrier</span>
-                            <span>Moda</span>
-                            <span>Waktu</span>
-                            <span className="text-right">Total</span>
-                          </div>
-
-                          <div
-                            role="radiogroup"
-                            aria-label="Pilihan carrier dan moda"
-                            className="divide-y divide-slate-100"
-                          >
-                            {matchedRecords.map((rec, idx) => {
-                              const est = computeTariffEstimate(rec, weightKg);
-                              const carrier = getCarrierById(rec.carrierId);
-                              const modeStyle = getModePalette(rec.transportMode);
-                              const isSelected = activeRecord.recordId === rec.recordId;
-                              const leadTimeLabel = formatLeadTime(rec.leadTimeRaw);
-                              const topBadge =
-                                idx === 0
-                                  ? sortBy === 'fastest'
-                                    ? 'Tercepat'
-                                    : 'Termurah'
-                                  : null;
-
-                              return (
-                                <button
-                                  key={rec.recordId}
-                                  ref={(el) => {
-                                    carrierRowRefs.current[idx] = el;
-                                  }}
-                                  type="button"
-                                  role="radio"
-                                  aria-checked={isSelected}
-                                  tabIndex={isSelected ? 0 : -1}
-                                  aria-label={`${carrier?.carrierBrand ?? rec.carrierId}, moda ${rec.transportMode}, estimasi ${leadTimeLabel}, tarif ${formatIdr(rec.tariffIdrParsed)} per kilogram, total ${formatIdr(est.totalEstimateIdr)}`}
-                                  onClick={() => setSelectedRecordId(rec.recordId)}
-                                  onKeyDown={(e) => handleCarrierKeyDown(e, idx)}
-                                  className={`w-full border-l-[3px] px-3 py-2.5 text-left transition ${
-                                    isSelected
-                                      ? 'border-l-[#c44d29] bg-[#fef6f3]'
-                                      : 'border-l-transparent bg-white hover:bg-slate-50'
-                                  }`}
-                                >
-                                  {/* Mobile (< 640px): Clean 2-Row Stacked Ledger */}
-                                  <div className="flex flex-col gap-1.5 sm:hidden">
-                                    <div className="flex items-baseline justify-between gap-2">
-                                      <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-                                        <span className="text-sm font-bold text-[#182534]">
-                                          {carrier?.carrierBrand}
-                                        </span>
-                                        {topBadge && (
-                                          <span className="rounded bg-slate-100 px-1.5 py-0.5 text-xs font-semibold text-[#183153]">
-                                            {topBadge}
-                                          </span>
-                                        )}
-                                      </div>
-                                      <span className="shrink-0 font-mono text-sm font-bold text-[#183153] tabular-nums">
-                                        {formatIdr(est.totalEstimateIdr)}
-                                      </span>
-                                    </div>
-                                    <div className="flex flex-wrap items-center justify-between gap-2">
-                                      <div className="flex items-center gap-2">
-                                        <span
-                                          className="inline-block rounded px-2 py-0.5 text-xs font-semibold"
-                                          style={{
-                                            backgroundColor: modeStyle.bgTint,
-                                            color: modeStyle.color,
-                                          }}
-                                        >
-                                          {modeStyle.labelShort}
-                                        </span>
-                                        <span className="font-mono text-xs font-medium text-[#182534] tabular-nums">
-                                          {leadTimeLabel}
-                                        </span>
-                                      </div>
-                                      <span className="font-mono text-xs text-slate-600 tabular-nums">
-                                        {formatIdr(rec.tariffIdrParsed)}/kg
-                                      </span>
-                                    </div>
-                                  </div>
-
-                                  {/* Desktop / Tablet (sm+): Crisp Fixed-Column Schedule */}
-                                  <div className="hidden grid-cols-[minmax(0,1fr)_82px_68px_90px] items-center gap-1.5 sm:grid">
-                                    <div className="min-w-0">
-                                      <div className="flex flex-wrap items-center gap-1">
-                                        <span className="text-xs font-bold leading-snug text-[#182534]">
-                                          {carrier?.carrierBrand}
-                                        </span>
-                                        {topBadge && (
-                                          <span className="rounded bg-slate-100 px-1.5 py-0.5 text-xs font-semibold text-[#183153]">
-                                            {topBadge}
-                                          </span>
-                                        )}
-                                      </div>
-                                      <div className="mt-0.5 font-mono text-xs text-slate-600 tabular-nums">
-                                        {formatIdr(rec.tariffIdrParsed)}/kg
-                                      </div>
-                                    </div>
-                                    <span
-                                      className="inline-block truncate rounded px-1.5 py-0.5 text-center text-xs font-semibold"
-                                      style={{
-                                        backgroundColor: modeStyle.bgTint,
-                                        color: modeStyle.color,
-                                      }}
-                                    >
-                                      {modeStyle.labelShort}
-                                    </span>
-                                    <span className="font-mono text-xs font-medium text-[#182534] tabular-nums">
-                                      {leadTimeLabel}
-                                    </span>
-                                    <span className="text-right font-mono text-xs font-bold text-[#183153] tabular-nums">
-                                      {formatIdr(est.totalEstimateIdr)}
-                                    </span>
-                                  </div>
-                                </button>
-                              );
-                            })}
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  )
-                )}
-              </div>
-
-              {/* Sticky Bottom Action Footer with Scroll-Fade Mask (F1) */}
-              {activeRecord && (
-                <>
-                  <div
-                    aria-hidden="true"
-                    className="pointer-events-none -mt-5 h-5 shrink-0 bg-gradient-to-t from-white via-white/80 to-transparent"
-                  />
-                  <div className="shrink-0 space-y-2 border-t border-slate-200 bg-white/95 px-4 py-3 backdrop-blur-sm">
-                    <Link
-                      href={visualizerHref}
-                      className="flex min-h-[44px] w-full items-center justify-between rounded-xl bg-[#c44d29] px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition hover:bg-[#a93f1f]"
-                    >
-                      <span className="flex items-center gap-2">
-                        <Box className="h-4 w-4 shrink-0" aria-hidden="true" />
-                        Simulasi Muatan di 3D Cargo Visualizer
-                      </span>
-                      <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
-                    </Link>
-
-                    <button
-                      ref={detailTriggerRef}
-                      type="button"
-                      onClick={() => {
-                        setDetailsDrawerOpen((o) => {
-                          const next = !o;
-                          if (next && mobileSheetOpen) {
-                            openedDrawerFromMobileSheetRef.current = true;
-                            setMobileSheetOpen(false);
-                          }
-                          return next;
-                        });
-                      }}
-                      aria-expanded={detailsDrawerOpen}
-                      className="flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-[#183153] transition hover:border-[#183153] hover:bg-white sm:min-h-[36px]"
-                    >
-                      <Info className="h-3.5 w-3.5 text-[#0e7490]" aria-hidden="true" />
-                      {detailsDrawerOpen
-                        ? 'Tutup Detail 21 Tabel'
-                        : 'Detail 21 Tabel · Hub, Gudang & Standar'}
-                    </button>
-                  </div>
-                </>
-              )}
-            </div>
-          )}
         </section>
 
-        {/* Full-bleed MapLibre GL JS Pos Nusantara Vector Map (after Route Planner in DOM order; isolated z-0) */}
+        {/* Full-bleed MapLibre GL JS Pos Nusantara Vector Map */}
         <NusantaraVectorMap
           selectedOriginCode={originCode}
           selectedDestinationCity={selectedDestinationCity}
-          selectedRecord={activeRecord}
+          selectedRecord={primaryRecord}
           userLocation={userLocation}
-          drawerOpen={detailsDrawerOpen}
           mobileSheetExpanded={mobileSheetOpen}
           onPickOriginHub={(code) => {
             setOriginCode(code);
@@ -1390,7 +897,7 @@ function RouteDashboardInner() {
           }}
         />
 
-        {/* MOBILE (< 640px): COMPACT TOP ROUTE HEADER (no duplicate ^ Tarif button) + THUMB-ZONE PEEK BAR (F9) */}
+        {/* MOBILE (< 640px): COMPACT TOP BAR + BOTTOM PEEK CARD */}
         <div className="sm:hidden">
           <div className="absolute left-3 right-3 top-3 z-30 flex items-center gap-2 rounded-xl border border-slate-200 bg-white/95 px-2.5 py-1.5 shadow-[0_6px_20px_rgba(15,23,42,0.12)] backdrop-blur-md">
             <button
@@ -1398,37 +905,24 @@ function RouteDashboardInner() {
               onClick={() => setMobileSheetOpen(true)}
               className="flex min-h-[44px] min-w-0 flex-1 items-center gap-2 px-1 text-left"
               aria-expanded={mobileSheetOpen}
-              aria-label="Ubah rute pengiriman"
+              aria-label="Pilih rute pengiriman"
             >
               <Search className="h-4 w-4 shrink-0 text-[#b34220]" aria-hidden="true" />
               {routeActive && activeOriginHub ? (
                 <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-1.5">
-                    <span className="font-mono text-xs font-bold text-[#b34220]">
-                      {activeOriginHub.originUnlocode}
-                    </span>
-                    <span className="text-xs text-slate-400">→</span>
-                    <span className="font-mono text-xs font-bold text-[#183153]">
-                      {activeDestCode}
-                    </span>
-                    {distanceKm !== null && (
-                      <span className="font-mono text-xs text-slate-600 tabular-nums">
-                        · ~{distanceKm.toLocaleString('id-ID')} km
-                      </span>
-                    )}
-                  </div>
-                  <div className="truncate text-xs font-semibold text-[#182534]">
+                  <div className="truncate text-xs font-bold text-[#183153]">
                     {activeOriginHub.originCity} → {selectedDestinationCity}
                   </div>
+                  {distanceKm !== null && (
+                    <div className="font-mono text-[11px] text-slate-500 tabular-nums">
+                      ~{distanceKm.toLocaleString('id-ID')} km
+                    </div>
+                  )}
                 </div>
               ) : (
                 <div className="min-w-0 flex-1">
-                  <div className="truncate text-xs font-bold text-[#183153]">
-                    Cek Rute &amp; Tarif Kargo
-                  </div>
-                  <div className="truncate text-xs text-slate-600">
-                    Ketuk untuk pilih asal &amp; tujuan
-                  </div>
+                  <div className="truncate text-xs font-bold text-[#183153]">Pilih Rute</div>
+                  <div className="truncate text-xs text-slate-500">Asal &amp; kota tujuan</div>
                 </div>
               )}
             </button>
@@ -1437,60 +931,50 @@ function RouteDashboardInner() {
               <button
                 type="button"
                 onClick={handleClearRoute}
-                aria-label="Reset rute aktif"
-                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-slate-600"
+                aria-label="Reset rute"
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-slate-500"
               >
                 <X className="h-4 w-4" />
               </button>
             )}
           </div>
 
-          {/* Stage 1 (Collapsed): Single Thumb-Zone Bottom Peek Card */}
           {!mobileSheetOpen && (
             <section
               aria-label="Ringkasan rute seluler"
-              className="absolute bottom-3 left-3 right-3 z-30 rounded-2xl border border-slate-200 bg-white/95 p-3 shadow-[0_10px_28px_rgba(15,23,42,0.14)] backdrop-blur-md"
+              className="absolute bottom-3 left-3 right-3 z-30 rounded-2xl border border-slate-200 bg-white/95 p-3.5 shadow-[0_10px_28px_rgba(15,23,42,0.14)] backdrop-blur-md"
             >
-              {routeActive && activeRecord && activeEstimate ? (
-                <div className="flex items-center justify-between gap-2.5">
+              {routeActive && corridorSummary ? (
+                <div className="flex items-center justify-between gap-3">
                   <div className="min-w-0">
-                    <div className="flex items-center gap-1.5 text-xs font-medium text-slate-600">
-                      <span className="truncate font-semibold text-[#182534]">
-                        {activeCarrier?.carrierBrand}
-                      </span>
-                      <span>·</span>
-                      <span className="shrink-0 font-mono tabular-nums">
-                        {formatLeadTime(activeRecord.leadTimeRaw)}
+                    <div className="text-xs text-slate-500">
+                      Mulai{' '}
+                      <span className="font-mono font-bold text-[#183153] tabular-nums">
+                        {formatIdr(corridorSummary.lowestTariff)}/kg
                       </span>
                     </div>
-                    <div className="mt-0.5 font-mono text-base font-bold text-[#183153] tabular-nums">
-                      {formatIdr(activeEstimate.totalEstimateIdr)}
-                      <span className="ml-1.5 text-xs font-medium text-slate-600">
-                        ({activeEstimate.chargeableWeightKg} kg)
-                      </span>
+                    <div className="mt-0.5 text-xs text-slate-600">
+                      {corridorSummary.fastestLeadTime} · {corridorSummary.serviceCount} layanan
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => setMobileSheetOpen(true)}
-                    className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl bg-[#c44d29] px-3.5 py-2 text-xs font-semibold text-white"
+                  <Link
+                    href={nextStageHref}
+                    className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl bg-[#c44d29] px-4 py-2 text-xs font-semibold text-white"
                   >
-                    <span>Lihat Tarif ({matchedRecords.length})</span>
-                    <ChevronUp className="h-4 w-4" aria-hidden="true" />
-                  </button>
+                    <span>Atur Muatan</span>
+                    <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                  </Link>
                 </div>
               ) : (
                 <div>
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-semibold text-[#183153]">
-                      Pilih tujuan cepat atau ketuk hub
-                    </span>
+                    <span className="text-xs font-semibold text-[#183153]">Tujuan populer</span>
                     <button
                       type="button"
                       onClick={() => setMobileSheetOpen(true)}
-                      className="inline-flex min-h-[44px] shrink-0 items-center gap-1 rounded-xl bg-[#183153] px-3 text-xs font-semibold text-white"
+                      className="inline-flex min-h-[36px] shrink-0 items-center gap-1 rounded-lg bg-[#183153] px-3 text-xs font-semibold text-white"
                     >
-                      Buka Form
+                      Pilih Rute
                       <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
                     </button>
                   </div>
@@ -1503,7 +987,7 @@ function RouteDashboardInner() {
                           if (!originCode) setOriginCode('IDJKT');
                           handlePickDestination(city);
                         }}
-                        className="min-h-[44px] truncate rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-xs font-semibold text-[#183153]"
+                        className="min-h-[38px] truncate rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-xs font-semibold text-[#183153]"
                       >
                         {city}
                       </button>
@@ -1514,19 +998,6 @@ function RouteDashboardInner() {
             </section>
           )}
         </div>
-
-        {/* RIGHT SLIDE-OVER DRAWER: 21-TABLE INFRASTRUCTURE & REFERENCE STANDARDS */}
-        {activeRecord && activeOriginHub && (
-          <RouteDetailsDrawer
-            open={detailsDrawerOpen}
-            onClose={handleCloseDrawer}
-            record={activeRecord}
-            originHub={activeOriginHub}
-            weightKg={weightKg}
-            distanceKm={distanceKm}
-            dataSource={dataSource}
-          />
-        )}
       </main>
     </div>
   );

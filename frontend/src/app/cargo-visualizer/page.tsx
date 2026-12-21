@@ -1,394 +1,602 @@
 'use client';
 
-import React, { Suspense, useMemo, useState } from 'react';
+import React, { Suspense, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import {
   AlertTriangle,
   ArrowLeft,
-  Box,
+  ArrowRight,
   CheckCircle2,
-  DoorOpen,
-  Eye,
-  Minus,
-  Package,
-  Plus,
+  MapPin,
   RotateCcw,
-  ShieldCheck,
-  Snowflake,
-  Sparkles,
 } from 'lucide-react';
 import Navbar from '@/components/Navbar';
-import AccurateCargoScene, {
-  type CameraAnglePreset,
-  type ShellViewMode,
-} from '@/components/visualizer/AccurateCargoScene';
+import AccurateCargoScene from '@/components/visualizer/AccurateCargoScene';
+import CargoDetailManifestPanel from '@/components/visualizer/CargoDetailManifestPanel';
+import CargoQuickWeightPanel from '@/components/visualizer/CargoQuickWeightPanel';
+import ContainerPickerHeader from '@/components/visualizer/ContainerPickerHeader';
+import Stage2PriceFooter from '@/components/visualizer/Stage2PriceFooter';
 import {
-  CARGO_ITEM_CATALOG,
-  COLD_CHAIN_COMMODITIES,
   EQUIPMENT_SPECS,
-  INCOTERMS,
   SHIPMENT_RECORDS,
-  buildSuggestedManifestForWeight,
+  buildSimulatedManifestForWeight,
+  clampQuickWeight,
   computeTariffEstimate,
+  createDefaultManifestItems,
+  findRecommendedEquipment,
   formatIdr,
+  formatLeadTime,
   getCarrierById,
+  getDefaultCompatibleEquipment,
+  getDefaultQuickWeightKg,
+  getEquipmentSpecsForMode,
+  getHubById,
   getModePalette,
   getOriginHubByCode,
-  packCargoIntoContainer,
-  type CargoItemKind,
-  type CargoLoadQuantities,
+  haversineKm,
+  isEquipmentCompatibleWithMode,
+  mergeSimulatedManifestWithDefaults,
+  packCargoItemsIntoContainer,
+  parseLeadTimeDays,
+  type CargoManifestItem,
+  type ShipmentRecord,
 } from '@/lib/cargoData';
 
-function CargoVisualizerInner() {
-  const searchParams = useSearchParams();
-  const recordParam = searchParams.get('record') ?? '';
-  const weightParam = Number(searchParams.get('weight') ?? '');
-  const specParam = (searchParams.get('spec') ?? '').trim();
+type CargoInputMode = 'quick' | 'detail';
 
-  const linkedRecord = useMemo(
-    () => SHIPMENT_RECORDS.find((r) => r.recordId === recordParam) ?? null,
-    [recordParam],
-  );
-  const targetRouteWeight =
-    Number.isFinite(weightParam) && weightParam > 0 ? weightParam : 1200;
+function parseInitialWeightParam(raw: string | null): number | null {
+  if (!raw || raw.trim() === '') return null;
+  const parsed = Number(raw.trim());
+  if (!Number.isFinite(parsed) || parsed < 1 || parsed > 30000) {
+    return null;
+  }
+  return Math.round(parsed);
+}
 
-  // Honor ?spec= query parameter when valid, otherwise pick compatible spec for linked route mode
-  const initialSpecId = useMemo(() => {
-    if (specParam) {
+function parseInitialModeParam(raw: string | null): CargoInputMode {
+  return (raw ?? '').trim().toLowerCase() === 'detail' ? 'detail' : 'quick';
+}
+
+function CargoVisualizerWorkspace({
+  searchParams,
+}: {
+  searchParams: ReturnType<typeof useSearchParams>;
+}) {
+  // Resolve active corridor from (?origin=...&dest=...) or legacy (?record=...&spec=...)
+  const routeContext = useMemo(() => {
+    const recordParam = (searchParams.get('record') ?? '').trim();
+    const specParam = (searchParams.get('spec') ?? '').trim();
+    const originParam = (searchParams.get('origin') ?? '').trim().toUpperCase();
+    const destParam = (searchParams.get('dest') ?? '').trim();
+    const weightParam = parseInitialWeightParam(searchParams.get('weight'));
+    const modeParam = parseInitialModeParam(searchParams.get('mode'));
+
+    let originCode = originParam;
+    let destCity = destParam;
+    const initialRecordId = recordParam;
+
+    if (recordParam) {
+      const found = SHIPMENT_RECORDS.find((r) => r.recordId === recordParam);
+      if (found) {
+        if (!originCode) originCode = found.originUnlocode;
+        if (!destCity) destCity = found.destinationCityRaw;
+      }
+    }
+
+    const matched =
+      originCode && destCity
+        ? SHIPMENT_RECORDS.filter(
+            (r) =>
+              r.originUnlocode === originCode &&
+              r.destinationCityRaw.toLowerCase() === destCity.toLowerCase(),
+          )
+        : [];
+
+    const originHub = originCode ? (getOriginHubByCode(originCode) ?? null) : null;
+    const canonicalDest = matched[0]?.destinationCityRaw ?? destCity;
+    const destHub = matched[0] ? (getHubById(matched[0].destinationHubId) ?? null) : null;
+
+    const distanceKm =
+      originHub && destHub
+        ? Math.round(haversineKm(originHub.lat, originHub.lng, destHub.lat, destHub.lng))
+        : null;
+
+    return {
+      originCode,
+      originHub,
+      destCity: canonicalDest,
+      destHub,
+      distanceKm,
+      matched,
+      initialRecordId,
+      specParam,
+      weightParam,
+      modeParam,
+    };
+  }, [searchParams]);
+
+  const [sortBy, setSortBy] = useState<'cheapest' | 'fastest'>('cheapest');
+
+  const defaultRecord = useMemo(() => {
+    if (routeContext.matched.length === 0) return null;
+    if (routeContext.initialRecordId) {
+      const exact = routeContext.matched.find((r) => r.recordId === routeContext.initialRecordId);
+      if (exact) return exact;
+    }
+    return routeContext.matched
+      .slice()
+      .sort((a, b) => a.tariffIdrParsed - b.tariffIdrParsed)[0];
+  }, [routeContext]);
+
+  const [selectedRecordId, setSelectedRecordId] = useState<string>(defaultRecord?.recordId ?? '');
+
+  const initialEquipment = useMemo(() => {
+    if (routeContext.specParam) {
       const requested = EQUIPMENT_SPECS.find(
-        (eq) => eq.specId.toLowerCase() === specParam.toLowerCase(),
+        (eq) => eq.specId.toLowerCase() === routeContext.specParam.toLowerCase(),
       );
-      if (requested) return requested.specId;
+      if (requested) return requested;
     }
-    if (linkedRecord) {
-      const match = EQUIPMENT_SPECS.find((eq) =>
-        eq.compatibleModes.includes(linkedRecord.transportMode),
-      );
-      if (match) return match.specId;
+    if (defaultRecord) {
+      return getDefaultCompatibleEquipment(defaultRecord.transportMode);
     }
-    return 'S01'; // 20ft Dry Container
-  }, [linkedRecord, specParam]);
+    return EQUIPMENT_SPECS[0];
+  }, [defaultRecord, routeContext.specParam]);
 
-  const [selectedSpecId, setSelectedSpecId] = useState<string>(initialSpecId);
-  const [shellMode, setShellMode] = useState<ShellViewMode>('cutaway');
-  const [doorsOpen, setDoorsOpen] = useState<boolean>(true);
-  const [cameraPreset, setCameraPreset] = useState<CameraAnglePreset>('iso');
-  const [presetTrigger, setPresetTrigger] = useState<number>(0);
+  const [selectedSpecId, setSelectedSpecId] = useState<string>(initialEquipment.specId);
+  const [cargoMode, setCargoMode] = useState<CargoInputMode>(routeContext.modeParam);
+  const [quickWeightKg, setQuickWeightKg] = useState<number>(() => {
+    if (routeContext.weightParam !== null) return routeContext.weightParam;
+    return getDefaultQuickWeightKg(defaultRecord?.transportMode ?? 'Laut');
+  });
+  const [hasUserEditedDetail, setHasUserEditedDetail] = useState<boolean>(false);
+  const [detailItems, setDetailItems] = useState<CargoManifestItem[]>(() => {
+    const startWeight =
+      routeContext.weightParam !== null
+        ? routeContext.weightParam
+        : getDefaultQuickWeightKg(defaultRecord?.transportMode ?? 'Laut');
+    return mergeSimulatedManifestWithDefaults(
+      buildSimulatedManifestForWeight(
+        startWeight,
+        initialEquipment,
+        defaultRecord?.transportMode ?? 'Laut',
+      ),
+    );
+  });
 
-  const [quantities, setQuantities] = useState<CargoLoadQuantities>(() =>
-    linkedRecord
-      ? buildSuggestedManifestForWeight(targetRouteWeight, linkedRecord.transportMode)
-      : { pallet: 4, carton: 12, drum: 4, crate: 1, coldbox: 2 },
-  );
+  const carrierRowRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
   const activeEquipment = useMemo(
     () => EQUIPMENT_SPECS.find((e) => e.specId === selectedSpecId) ?? EQUIPMENT_SPECS[0],
     [selectedSpecId],
   );
 
-  const packResult = useMemo(
-    () => packCargoIntoContainer(activeEquipment, quantities),
-    [activeEquipment, quantities],
+  // Resolve active record first so mode-appropriate simulation & sorting stay aligned
+  const prePackRecord: ShipmentRecord | null = useMemo(() => {
+    if (routeContext.matched.length === 0) return null;
+    return (
+      routeContext.matched.find((r) => r.recordId === selectedRecordId) ??
+      defaultRecord ??
+      routeContext.matched[0]
+    );
+  }, [routeContext.matched, selectedRecordId, defaultRecord]);
+
+  const simulatedItems = useMemo(() => {
+    if (cargoMode !== 'quick' || !prePackRecord) return null;
+    return buildSimulatedManifestForWeight(
+      quickWeightKg,
+      activeEquipment,
+      prePackRecord.transportMode,
+    );
+  }, [cargoMode, quickWeightKg, activeEquipment, prePackRecord]);
+
+  const packResult = useMemo(() => {
+    if (cargoMode === 'quick' && simulatedItems) {
+      return packCargoItemsIntoContainer(activeEquipment, simulatedItems);
+    }
+    return packCargoItemsIntoContainer(activeEquipment, detailItems);
+  }, [cargoMode, simulatedItems, activeEquipment, detailItems]);
+
+  const totalDetailUnits = useMemo(
+    () => detailItems.reduce((sum, item) => sum + Math.max(0, Math.floor(item.quantity)), 0),
+    [detailItems],
   );
 
-  const triggerCamera = (preset: CameraAnglePreset) => {
-    setCameraPreset(preset);
-    setPresetTrigger((n) => n + 1);
-  };
+  // Exact effective weight: quickWeightKg in Cepat (kg) mode; placedWeightKg in Detail Barang mode
+  const effectiveWeightKg = cargoMode === 'quick' ? quickWeightKg : packResult.placedWeightKg;
+  const isOverweight =
+    cargoMode === 'quick' ? quickWeightKg > activeEquipment.payloadKg : packResult.overweight;
+  const payloadUtilizationPct =
+    cargoMode === 'quick'
+      ? Math.round((quickWeightKg / Math.max(activeEquipment.payloadKg, 1)) * 100)
+      : packResult.payloadUtilizationPct;
+  const activeOverflowCount = cargoMode === 'quick' ? 0 : packResult.overflowCount;
 
-  const adjustQuantity = (kind: CargoItemKind, delta: number) => {
-    setQuantities((prev) => ({
-      ...prev,
-      [kind]: Math.max(0, Math.min(80, (prev[kind] ?? 0) + delta)),
-    }));
-  };
-
-  const applyPresetManifest = (preset: 'route' | 'umkm' | 'pallets' | 'clear') => {
-    if (preset === 'route') {
-      setQuantities(
-        buildSuggestedManifestForWeight(targetRouteWeight, linkedRecord?.transportMode),
+  const sortedRecords = useMemo(() => {
+    const list = routeContext.matched.slice();
+    const evalWeight = Math.max(1, effectiveWeightKg);
+    list.sort((a, b) => {
+      if (sortBy === 'fastest') {
+        const d = parseLeadTimeDays(a.leadTimeRaw).avgDays - parseLeadTimeDays(b.leadTimeRaw).avgDays;
+        if (d !== 0) return d;
+      }
+      return (
+        computeTariffEstimate(a, evalWeight).totalEstimateIdr -
+        computeTariffEstimate(b, evalWeight).totalEstimateIdr
       );
-    } else if (preset === 'umkm') {
-      setQuantities({ pallet: 3, carton: 16, drum: 2, crate: 0, coldbox: 3 });
-    } else if (preset === 'pallets') {
-      const count = activeEquipment.category === 'Air ULD' ? 0 : activeEquipment.lengthM > 10 ? 18 : 8;
-      setQuantities({
-        pallet: count,
-        carton: activeEquipment.category === 'Air ULD' ? 14 : 0,
-        drum: 0,
-        crate: 0,
-        coldbox: 0,
-      });
-    } else {
-      setQuantities({ pallet: 0, carton: 0, drum: 0, crate: 0, coldbox: 0 });
+    });
+    return list;
+  }, [routeContext.matched, sortBy, effectiveWeightKg]);
+
+  const activeRecord: ShipmentRecord | null = useMemo(() => {
+    if (sortedRecords.length === 0) return null;
+    return sortedRecords.find((r) => r.recordId === selectedRecordId) ?? sortedRecords[0];
+  }, [sortedRecords, selectedRecordId]);
+
+  const recommendedEquipment = useMemo(() => {
+    if (!activeRecord) return null;
+    if (!isOverweight && activeOverflowCount === 0) return null;
+    if (cargoMode === 'quick') {
+      return findRecommendedEquipment(
+        quickWeightKg,
+        null,
+        activeRecord.transportMode,
+        activeEquipment.specId,
+      );
+    }
+    return findRecommendedEquipment(
+      packResult.totalWeightKg,
+      detailItems,
+      activeRecord.transportMode,
+      activeEquipment.specId,
+    );
+  }, [
+    activeRecord,
+    isOverweight,
+    activeOverflowCount,
+    cargoMode,
+    quickWeightKg,
+    packResult.totalWeightKg,
+    detailItems,
+    activeEquipment.specId,
+  ]);
+
+  const handleSwitchCargoMode = (nextMode: CargoInputMode) => {
+    if (nextMode === cargoMode) return;
+
+    if (nextMode === 'detail') {
+      // Cepat -> Detail: seed only if user has not customized detail manifest
+      if (!hasUserEditedDetail && prePackRecord) {
+        const seeded = mergeSimulatedManifestWithDefaults(
+          buildSimulatedManifestForWeight(
+            quickWeightKg,
+            activeEquipment,
+            prePackRecord.transportMode,
+          ),
+        );
+        setDetailItems(seeded);
+      }
+      setCargoMode('detail');
+      return;
+    }
+
+    // Detail -> Cepat: keep user detail edits in memory, sync quickWeightKg when detail weight > 0
+    const detailTotalWeight = detailItems.reduce(
+      (sum, item) => sum + item.weightKg * Math.max(0, Math.floor(item.quantity)),
+      0,
+    );
+    if (detailTotalWeight > 0) {
+      setQuickWeightKg(clampQuickWeight(detailTotalWeight));
+    }
+    setCargoMode('quick');
+  };
+
+  const handleChangeDetailItems = (nextItems: CargoManifestItem[], markEdited = true) => {
+    setDetailItems(nextItems);
+    if (markEdited) {
+      setHasUserEditedDetail(true);
     }
   };
 
-  const linkedCarrier = linkedRecord ? getCarrierById(linkedRecord.carrierId) : null;
-  const linkedOrigin = linkedRecord ? getOriginHubByCode(linkedRecord.originUnlocode) : null;
-  const linkedEstimate = linkedRecord
-    ? computeTariffEstimate(linkedRecord, Math.max(1, packResult.placedWeightKg || targetRouteWeight))
-    : null;
-  const linkedModePalette = linkedRecord ? getModePalette(linkedRecord.transportMode) : null;
+  const handleSeedDetailFromQuick = () => {
+    const mode = prePackRecord?.transportMode ?? 'Laut';
+    const seeded = mergeSimulatedManifestWithDefaults(
+      buildSimulatedManifestForWeight(quickWeightKg, activeEquipment, mode),
+    );
+    setDetailItems(seeded);
+    setHasUserEditedDetail(false);
+  };
 
-  const compatibleIncoterms = linkedRecord
-    ? INCOTERMS.filter((ic) => ic.compatibleModes.includes(linkedRecord.transportMode))
-    : INCOTERMS;
+  const handleClearDetail = () => {
+    setDetailItems(createDefaultManifestItems());
+    setHasUserEditedDetail(true);
+  };
+
+  const handleSelectCarrier = (rec: ShipmentRecord) => {
+    setSelectedRecordId(rec.recordId);
+    const currentSpec = EQUIPMENT_SPECS.find((e) => e.specId === selectedSpecId);
+    if (!currentSpec || !isEquipmentCompatibleWithMode(currentSpec, rec.transportMode)) {
+      const compatible = getDefaultCompatibleEquipment(
+        rec.transportMode,
+        cargoMode === 'detail' ? detailItems : null,
+        cargoMode === 'quick' ? quickWeightKg : packResult.totalWeightKg,
+      );
+      setSelectedSpecId(compatible.specId);
+    }
+  };
+
+  const handleCarrierKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>, idx: number) => {
+    if (sortedRecords.length === 0) return;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowRight') {
+      e.preventDefault();
+      const next = (idx + 1) % sortedRecords.length;
+      handleSelectCarrier(sortedRecords[next]);
+      carrierRowRefs.current[next]?.focus();
+    } else if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') {
+      e.preventDefault();
+      const prev = (idx - 1 + sortedRecords.length) % sortedRecords.length;
+      handleSelectCarrier(sortedRecords[prev]);
+      carrierRowRefs.current[prev]?.focus();
+    }
+  };
+
+  const routeBackHref =
+    routeContext.originCode && routeContext.destCity
+      ? `/?origin=${encodeURIComponent(routeContext.originCode)}&dest=${encodeURIComponent(routeContext.destCity)}`
+      : '/';
+
+  // Route Guard: require choosing a valid Origin Hub and Destination on Stage 1 first
+  if (!activeRecord || !routeContext.originHub) {
+    return (
+      <div className="flex min-h-screen flex-col bg-[#f8fafc] text-[#182534]">
+        <Navbar routeBackHref="/" />
+        <main className="flex flex-1 items-center justify-center p-6">
+          <div className="w-full max-w-md rounded-2xl border border-slate-200/90 bg-white p-6 text-center shadow-[0_8px_24px_rgba(24,49,83,0.06)]">
+            <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-xl bg-[#fef6f3] text-[#c44d29]">
+              <MapPin className="h-5 w-5" aria-hidden="true" />
+            </div>
+            <h1 className="mt-4 text-base font-bold tracking-tight text-[#183153]">
+              Pilih rute terlebih dahulu
+            </h1>
+            <p className="mt-1.5 text-sm leading-relaxed text-[#475569]">
+              Tentukan lokasi asal dan kota tujuan di peta sebelum menyusun muatan dan mengecek
+              estimasi harga.
+            </p>
+            <Link
+              href="/"
+              className="mt-5 inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-[#c44d29] px-5 py-2.5 text-sm font-semibold text-white shadow-xs transition hover:bg-[#a93f1f]"
+            >
+              <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+              Pilih Rute di Peta
+            </Link>
+          </div>
+        </main>
+      </div>
+    );
+  }
+
+  const activeCarrier = getCarrierById(activeRecord.carrierId);
+  const hasLoadedCargo = effectiveWeightKg > 0;
+  const activeEstimate = hasLoadedCargo
+    ? computeTariffEstimate(activeRecord, effectiveWeightKg)
+    : null;
+
+  const { primary: primarySpecs, secondary: secondarySpecs } = getEquipmentSpecsForMode(
+    activeRecord.transportMode,
+  );
+  const isEquipmentCompatible = isEquipmentCompatibleWithMode(
+    activeEquipment,
+    activeRecord.transportMode,
+  );
 
   const balanceLabel =
-    Math.abs(packResult.centerOfGravityRatio) < 0.25
-      ? 'Seimbang (Tengah)'
-      : packResult.centerOfGravityRatio < 0
-        ? 'Condong Depan (Bulkhead)'
-        : 'Condong Belakang (Pintu)';
+    packResult.placed.length === 0
+      ? 'Kosong'
+      : Math.abs(packResult.centerOfGravityRatio) < 0.25
+        ? 'Seimbang'
+        : packResult.centerOfGravityRatio < 0
+          ? 'Condong depan'
+          : 'Condong pintu';
+
+  const hasMultipleRecords = sortedRecords.length > 1;
 
   return (
     <div className="flex min-h-screen flex-col bg-[#f8fafc] text-[#182534]">
-      <Navbar />
+      <Navbar routeBackHref={routeBackHref} />
 
-      {/* Top Route Context Ribbon */}
-      <div className="border-b border-slate-200 bg-white px-4 py-3 sm:px-6">
+      {/* Route Context Strip */}
+      <div className="border-b border-slate-200/90 bg-white px-4 py-3 sm:px-6">
         <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-3">
             <Link
-              href="/"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#d6cfc2] bg-[#f8f6f1] px-3 py-1.5 text-xs font-semibold text-[#183153] transition hover:border-[#183153] hover:bg-white"
+              href={routeBackHref}
+              className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 text-xs font-semibold text-[#183153] transition hover:border-slate-300 hover:bg-white"
             >
-              <ArrowLeft className="h-3.5 w-3.5" />
-              Kembali ke Peta Rute
+              <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+              Ubah Rute
             </Link>
 
-            <div>
-              <h1 className="text-base font-bold tracking-tight text-[#183153]">
-                3D Cargo Load Visualizer
+            <div className="flex flex-wrap items-baseline gap-2">
+              <h1 className="text-base font-bold tracking-[-0.02em] text-[#183153] sm:text-lg">
+                {routeContext.originHub.originCity} → {routeContext.destCity}
               </h1>
-              {linkedRecord && linkedOrigin && linkedModePalette ? (
-                <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-[#4e5d6c]">
-                  <span className="font-mono font-bold text-[#c44d29]">
-                    {linkedRecord.originUnlocode} → {linkedRecord.destinationCityRaw}
-                  </span>
-                  <span>·</span>
-                  <span>{linkedCarrier?.carrierBrand}</span>
-                  <span
-                    className="rounded px-1.5 py-0.5 text-[11px] font-semibold"
-                    style={{
-                      backgroundColor: linkedModePalette.bgTint,
-                      color: linkedModePalette.color,
-                    }}
-                  >
-                    {linkedRecord.transportMode}
-                  </span>
-                  {linkedEstimate && (
-                    <>
-                      <span>·</span>
-                      <span className="font-mono font-bold text-[#183153] tabular-nums">
-                        Est. {formatIdr(linkedEstimate.totalEstimateIdr)}
-                      </span>
-                    </>
-                  )}
-                </div>
-              ) : (
-                <p className="text-xs text-[#4e5d6c]">
-                  Simulasi penataan muatan 3D berdasarkan dimensi interior nyata kontainer laut &amp;
-                  Air ULD.
-                </p>
+              {routeContext.distanceKm !== null && (
+                <span className="font-mono text-xs text-[#526071] tabular-nums">
+                  ~{routeContext.distanceKm.toLocaleString('id-ID')} km
+                </span>
               )}
             </div>
           </div>
 
-          {/* Quick Live Load Status Badge */}
-          <div className="flex items-center gap-2">
-            {packResult.overweight ? (
-              <span className="inline-flex items-center gap-1.5 rounded-lg border border-[#e6b3a5] bg-[#fdf1ed] px-3 py-1.5 text-xs font-semibold text-[#b32d14]">
-                <AlertTriangle className="h-3.5 w-3.5" />
-                Melebihi Payload Maksimum ({packResult.payloadUtilizationPct}%)
+          {/* Concise Live Fit Status Pill + 1-Click Upgrade Recommendation */}
+          <div className="flex flex-wrap items-center gap-2">
+            {cargoMode === 'detail' && !hasLoadedCargo && packResult.requestedCount === 0 ? (
+              <span className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-[#526071]">
+                Belum ada muatan
               </span>
-            ) : packResult.overflowCount > 0 ? (
-              <span className="inline-flex items-center gap-1.5 rounded-lg border border-[#ebd3a3] bg-[#fdf6e7] px-3 py-1.5 text-xs font-semibold text-[#9a6309]">
-                <AlertTriangle className="h-3.5 w-3.5" />
-                {packResult.overflowCount} unit tidak muat — coba kontainer lebih besar
+            ) : isOverweight ? (
+              <span className="inline-flex items-center gap-1.5 rounded-lg border border-[#e6b3a5] bg-[#fdf1ed] px-3 py-1.5 text-xs font-semibold text-[#b32d14]">
+                <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>
+                  Melebihi batas berat (
+                  <span className="font-mono tabular-nums">{payloadUtilizationPct}%</span>)
+                </span>
+              </span>
+            ) : activeOverflowCount > 0 ? (
+              <span className="inline-flex items-center gap-1.5 rounded-lg border border-[#ebd3a3] bg-[#fdf6e7] px-3 py-1.5 text-xs font-semibold text-[#925c08]">
+                <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>
+                  <span className="font-mono tabular-nums">{activeOverflowCount}</span> unit tidak
+                  muat
+                </span>
               </span>
             ) : (
               <span className="inline-flex items-center gap-1.5 rounded-lg border border-[#b7dec7] bg-[#edf8f2] px-3 py-1.5 text-xs font-semibold text-[#1f7a4c]">
-                <CheckCircle2 className="h-3.5 w-3.5" />
-                Seluruh {packResult.placed.length} unit muat aman
+                <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>
+                  Muat aman ·{' '}
+                  {cargoMode === 'quick' ? (
+                    <span className="font-mono tabular-nums">
+                      {quickWeightKg.toLocaleString('id-ID')} kg
+                    </span>
+                  ) : (
+                    <>
+                      <span className="font-mono tabular-nums">{packResult.placed.length}</span>{' '}
+                      unit
+                    </>
+                  )}
+                </span>
               </span>
+            )}
+
+            {(isOverweight || activeOverflowCount > 0) && recommendedEquipment && (
+              <button
+                type="button"
+                onClick={() => setSelectedSpecId(recommendedEquipment.specId)}
+                className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-[#183153]/25 bg-white px-3 py-1 text-xs font-semibold text-[#183153] transition hover:border-[#183153] hover:bg-slate-50"
+              >
+                <span>Pindah ke {recommendedEquipment.equipmentType}</span>
+                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
             )}
           </div>
         </div>
       </div>
 
-      {/* Main Split Workspace */}
-      <main className="mx-auto grid w-full max-w-[1440px] flex-1 grid-cols-1 gap-6 px-4 py-5 sm:px-6 lg:grid-cols-12">
-        {/* LEFT (8 cols): Interactive Accurate 3D Studio Viewport + Telemetry Bar */}
-        <section className="flex flex-col gap-4 lg:col-span-8">
-          <div className="overflow-hidden rounded-xl border border-[#dcd5c7] bg-white shadow-[0_8px_24px_rgba(24,49,83,0.08)]">
-            {/* Viewport Toolbar */}
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#ebe6da] bg-[#faf9f6] px-4 py-2.5">
-              <div className="flex items-center gap-2">
-                <Box className="h-4 w-4 text-[#c44d29]" />
-                <span className="text-sm font-bold text-[#183153]">
-                  {activeEquipment.equipmentType}
-                </span>
-                <span className="rounded bg-[#f1ede4] px-2 py-0.5 font-mono text-[11px] font-semibold text-[#4e5d6c] tabular-nums">
-                  {activeEquipment.dimensions}
-                </span>
-              </div>
+      {/* Main Two-Column Workspace */}
+      <main className="mx-auto grid w-full max-w-[1440px] flex-1 grid-cols-1 gap-5 px-4 pt-5 pb-32 sm:px-6 lg:grid-cols-12 lg:items-start lg:pb-6">
+        {/* LEFT (8 cols, sticky on desktop): Mode-Filtered Equipment Header + 3D Stage + Telemetry */}
+        <section className="flex flex-col lg:sticky lg:top-5 lg:col-span-8">
+          <div className="rounded-2xl border border-slate-200/90 bg-white shadow-[0_8px_24px_rgba(24,49,83,0.06)]">
+            <ContainerPickerHeader
+              activeEquipment={activeEquipment}
+              activeMode={activeRecord.transportMode}
+              primarySpecs={primarySpecs}
+              secondarySpecs={secondarySpecs}
+              isCompatible={isEquipmentCompatible}
+              onSelectSpec={setSelectedSpecId}
+            />
 
-              <div className="flex flex-wrap items-center gap-2">
-                {/* Camera Angle Presets */}
-                <div className="inline-flex rounded-lg border border-[#dcd5c7] bg-white p-0.5 text-xs">
-                  {(
-                    [
-                      ['iso', 'Isometrik'],
-                      ['side', 'Samping'],
-                      ['top', 'Atas'],
-                      ['rear', 'Pintu'],
-                    ] as const
-                  ).map(([key, label]) => (
-                    <button
-                      key={key}
-                      type="button"
-                      onClick={() => triggerCamera(key)}
-                      className={`rounded-md px-2.5 py-1 font-medium transition ${
-                        cameraPreset === key
-                          ? 'bg-[#183153] text-white'
-                          : 'text-[#4e5d6c] hover:text-[#183153]'
-                      }`}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
-
-                {/* Shell Visibility Toggle */}
-                <div className="inline-flex rounded-lg border border-[#dcd5c7] bg-white p-0.5 text-xs">
-                  {(
-                    [
-                      ['cutaway', 'Cutaway'],
-                      ['xray', 'X-Ray'],
-                      ['solid', 'Tertutup'],
-                    ] as const
-                  ).map(([mode, label]) => (
-                    <button
-                      key={mode}
-                      type="button"
-                      onClick={() => setShellMode(mode)}
-                      className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 font-medium transition ${
-                        shellMode === mode
-                          ? 'bg-[#c44d29] text-white'
-                          : 'text-[#4e5d6c] hover:text-[#183153]'
-                      }`}
-                    >
-                      {mode === 'xray' && <Eye className="h-3 w-3" />}
-                      {label}
-                    </button>
-                  ))}
-                </div>
-
-                {activeEquipment.category === 'Sea Container' && (
-                  <button
-                    type="button"
-                    onClick={() => setDoorsOpen((v) => !v)}
-                    className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition ${
-                      doorsOpen
-                        ? 'border-[#183153] bg-[#f1ede4] text-[#183153]'
-                        : 'border-[#dcd5c7] bg-white text-[#4e5d6c]'
-                    }`}
-                  >
-                    <DoorOpen className="h-3.5 w-3.5" />
-                    {doorsOpen ? 'Pintu Buka' : 'Pintu Tutup'}
-                  </button>
-                )}
-              </div>
+            {/* 3D Canvas Stage (owns floating glass camera/shell/door controls & auto-fading hint) */}
+            <div className="h-[400px] w-full overflow-hidden sm:h-[480px] lg:h-[520px]">
+              <AccurateCargoScene equipment={activeEquipment} placedUnits={packResult.placed} />
             </div>
 
-            {/* 3D Canvas Stage */}
-            <div className="h-[440px] w-full sm:h-[500px]">
-              <AccurateCargoScene
-                equipment={activeEquipment}
-                placedUnits={packResult.placed}
-                shellMode={shellMode}
-                cameraPreset={cameraPreset}
-                presetTrigger={presetTrigger}
-                doorsOpen={doorsOpen}
-              />
-            </div>
-
-            {/* Live Physical Telemetry Strip (Strictly aligned below canvas) */}
-            <div className="grid grid-cols-2 divide-y divide-[#ebe6da] border-t border-[#ebe6da] bg-white sm:grid-cols-4 sm:divide-x sm:divide-y-0">
+            {/* Quiet 4-Column Physical Telemetry Strip */}
+            <div className="grid grid-cols-2 divide-y divide-slate-100 overflow-hidden rounded-b-2xl border-t border-slate-100 bg-white sm:grid-cols-4 sm:divide-x sm:divide-y-0">
               <div className="p-3.5">
-                <span className="block text-[11px] font-medium text-[#505e6c]">
-                  Berat Termuat / Max Payload
-                </span>
+                <span className="block text-xs font-medium text-[#526071]">Berat Muatan</span>
                 <div className="mt-1 flex items-baseline gap-1.5">
                   <span
                     className={`font-mono text-base font-bold tabular-nums ${
-                      packResult.overweight ? 'text-[#b32d14]' : 'text-[#183153]'
+                      isOverweight ? 'text-[#b32d14]' : 'text-[#183153]'
                     }`}
                   >
-                    {packResult.placedWeightKg.toLocaleString('id-ID')} kg
+                    {effectiveWeightKg.toLocaleString('id-ID')} kg
                   </span>
-                  <span className="font-mono text-[11px] text-[#505e6c] tabular-nums">
-                    / {activeEquipment.payloadKg.toLocaleString('id-ID')}
+                  <span className="font-mono text-xs text-[#526071] tabular-nums">
+                    / {(activeEquipment.payloadKg / 1000).toFixed(1)} t
                   </span>
                 </div>
-                <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-[#ebe6da]">
+                <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-100">
                   <div
-                    className={`h-full rounded-full transition-all ${
-                      packResult.overweight ? 'bg-[#b32d14]' : 'bg-[#0e7490]'
+                    className={`h-full rounded-full transition-all duration-200 ${
+                      isOverweight ? 'bg-[#b32d14]' : 'bg-[#0e7490]'
                     }`}
-                    style={{ width: `${Math.min(100, packResult.payloadUtilizationPct)}%` }}
+                    style={{ width: `${Math.min(100, payloadUtilizationPct)}%` }}
                   />
                 </div>
               </div>
 
               <div className="p-3.5">
-                <span className="block text-[11px] font-medium text-[#505e6c]">
-                  Utilisasi Volume
-                </span>
+                <span className="block text-xs font-medium text-[#526071]">Ruang Terpakai</span>
                 <div className="mt-1 flex items-baseline gap-1.5">
                   <span className="font-mono text-base font-bold text-[#183153] tabular-nums">
                     {packResult.placedVolumeM3.toFixed(1)} m³
                   </span>
-                  <span className="font-mono text-[11px] text-[#c44d29] tabular-nums">
-                    ({packResult.volumeUtilizationPct}%)
+                  <span className="font-mono text-xs font-semibold text-[#475569] tabular-nums">
+                    {packResult.volumeUtilizationPct}%
                   </span>
                 </div>
-                <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-[#ebe6da]">
+                <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-100">
                   <div
-                    className="h-full rounded-full bg-[#c44d29] transition-all"
+                    className="h-full rounded-full bg-[#183153] transition-all duration-200"
                     style={{ width: `${packResult.volumeUtilizationPct}%` }}
                   />
                 </div>
               </div>
 
               <div className="p-3.5">
-                <span className="block text-[11px] font-medium text-[#505e6c]">
-                  Status Penempatan Unit
-                </span>
-                <div className="mt-1 font-mono text-base font-bold text-[#183153] tabular-nums">
-                  {packResult.placed.length} / {packResult.requestedCount} unit
-                </div>
-                <span className="mt-1 block text-[11px] text-[#4e5d6c]">
-                  {packResult.overflowCount > 0
-                    ? `${packResult.overflowCount} unit melampaui ruang`
-                    : 'Semua tersusun rapi'}
-                </span>
+                <span className="block text-xs font-medium text-[#526071]">Isi 3D</span>
+                {cargoMode === 'quick' ? (
+                  <>
+                    <div className="mt-1 font-mono text-base font-bold text-[#183153] tabular-nums">
+                      {packResult.placed.length}{' '}
+                      <span className="text-xs font-medium text-[#526071]">unit</span>
+                    </div>
+                    <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[#526071]">
+                      <span>Simulasi otomatis</span>
+                      <button
+                        type="button"
+                        onClick={() => handleSwitchCargoMode('detail')}
+                        className="font-medium text-[#183153] underline decoration-slate-300 underline-offset-2 transition hover:text-[#b34220] hover:decoration-[#b34220]"
+                      >
+                        Atur detail barang →
+                      </button>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div className="mt-1 font-mono text-base font-bold text-[#183153] tabular-nums">
+                      {packResult.placed.length}
+                      <span className="text-xs font-medium text-[#526071]">
+                        {' '}
+                        / {packResult.requestedCount} unit
+                      </span>
+                    </div>
+                    <span className="mt-1 block text-xs text-[#526071]">
+                      {packResult.overflowCount > 0
+                        ? `${packResult.overflowCount} belum muat`
+                        : packResult.placed.length > 0
+                          ? 'Tersusun rapi'
+                          : 'Siap diisi'}
+                    </span>
+                  </>
+                )}
               </div>
 
               <div className="p-3.5">
-                <span className="block text-[11px] font-medium text-[#505e6c]">
-                  Distribusi Pusat Beban
-                </span>
-                <div className="mt-1 text-xs font-bold text-[#183153]">{balanceLabel}</div>
-                <div className="mt-2 flex items-center gap-1 text-[10px] font-mono text-[#505e6c]">
+                <span className="block text-xs font-medium text-[#526071]">Keseimbangan</span>
+                <div className="mt-1 text-xs font-semibold text-[#183153]">{balanceLabel}</div>
+                <div className="mt-2.5 flex items-center gap-1.5 text-xs text-[#526071]">
                   <span>Depan</span>
-                  <div className="relative h-1.5 flex-1 rounded-full bg-[#ebe6da]">
+                  <div className="relative h-1.5 flex-1 rounded-full bg-slate-100">
                     <span
-                      className="absolute top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white bg-[#183153] shadow-xs"
-                      style={{ left: `${50 + packResult.centerOfGravityRatio * 42}%` }}
+                      className="absolute top-1/2 h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white bg-[#183153] shadow-xs transition-all duration-200"
+                      style={{
+                        left: `${packResult.placed.length > 0 ? 50 + packResult.centerOfGravityRatio * 42 : 50}%`,
+                      }}
                     />
                   </div>
                   <span>Pintu</span>
@@ -396,211 +604,236 @@ function CargoVisualizerInner() {
               </div>
             </div>
           </div>
-
-          {/* Reference Standards Strip: Incoterms & Cold-Chain */}
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            <div className="rounded-xl border border-[#dcd5c7] bg-white p-4">
-              <div className="flex items-center gap-1.5 text-xs font-bold text-[#183153]">
-                <ShieldCheck className="h-4 w-4 text-[#1f7a4c]" />
-                Standar Tanggung Jawab Incoterms
-              </div>
-              <div className="mt-2.5 overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead>
-                    <tr className="border-b border-[#ebe6da] text-[11px] text-[#505e6c]">
-                      <th className="py-1.5 font-semibold">Kode</th>
-                      <th className="py-1.5 font-semibold">Ekspor</th>
-                      <th className="py-1.5 font-semibold">Angkutan Utama</th>
-                      <th className="py-1.5 font-semibold">Impor</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[#f1ede4]">
-                    {compatibleIncoterms.map((ic) => (
-                      <tr key={ic.incotermCode}>
-                        <td className="py-1.5 font-mono font-bold text-[#c44d29]">
-                          {ic.incotermCode}
-                        </td>
-                        <td className="py-1.5 text-[#182534]">{ic.exportResponsibility}</td>
-                        <td className="py-1.5 text-[#182534]">{ic.mainCarriageResponsibility}</td>
-                        <td className="py-1.5 text-[#182534]">{ic.importResponsibility}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-
-            <div className="rounded-xl border border-[#dcd5c7] bg-white p-4">
-              <div className="flex items-center gap-1.5 text-xs font-bold text-[#183153]">
-                <Snowflake className="h-4 w-4 text-[#0e7490]" />
-                Panduan Komoditas Rantai Dingin (Cold-Chain)
-              </div>
-              <div className="mt-2.5 divide-y divide-[#f1ede4]">
-                {COLD_CHAIN_COMMODITIES.map((cc) => (
-                  <div
-                    key={cc.commodityId}
-                    className="flex items-center justify-between gap-2 py-2 text-xs"
-                  >
-                    <div>
-                      <span className="font-semibold text-[#182534]">{cc.commodityName}</span>
-                      <span className="ml-2 text-[11px] text-[#505e6c]">
-                        Kelembapan {cc.humidity}
-                      </span>
-                    </div>
-                    <div className="text-right font-mono text-[11px] text-[#0e7490] tabular-nums">
-                      {cc.tempRange}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
         </section>
 
-        {/* RIGHT (4 cols): Equipment Selector + Interactive Cargo Manifest Builder */}
-        <aside className="space-y-4 lg:col-span-4">
-          {/* Equipment Spec Picker */}
-          <div className="rounded-xl border border-[#dcd5c7] bg-white p-4">
-            <div className="flex items-center justify-between">
-              <h2 className="text-sm font-bold text-[#183153]">Pilih Kontainer / Air ULD</h2>
-              <span className="font-mono text-[11px] text-[#505e6c]">
-                Tare {activeEquipment.tareKg.toLocaleString('id-ID')} kg
-              </span>
-            </div>
+        {/* RIGHT (4 cols): Single Quiet Hairline-Divided Panel (Muatan -> Layanan -> Sticky Tariff Estimate) */}
+        <aside className="lg:col-span-4">
+          <div className="rounded-2xl border border-slate-200/90 bg-white shadow-[0_4px_16px_rgba(24,49,83,0.04)]">
+            {/* Section 1: Muatan (Dual-Mode: Cepat (kg) | Detail Barang) */}
+            <section aria-labelledby="section-muatan-heading" className="p-4">
+              <div className="flex items-center justify-between gap-2">
+                <h2
+                  id="section-muatan-heading"
+                  className="text-[13px] font-semibold tracking-[-0.01em] text-[#183153]"
+                >
+                  Muatan
+                </h2>
 
-            <div className="mt-2.5 grid grid-cols-2 gap-1.5">
-              {EQUIPMENT_SPECS.map((spec) => {
-                const isSelected = activeEquipment.specId === spec.specId;
-                const matchesRouteMode = linkedRecord
-                  ? spec.compatibleModes.includes(linkedRecord.transportMode)
-                  : false;
-
-                return (
+                {cargoMode === 'detail' && totalDetailUnits > 0 && (
                   <button
-                    key={spec.specId}
                     type="button"
-                    onClick={() => setSelectedSpecId(spec.specId)}
-                    className={`flex flex-col justify-between rounded-lg border px-2.5 py-2 text-left transition ${
-                      isSelected
-                        ? 'border-[#c44d29] bg-[#fef6f3]'
-                        : 'border-[#e6e0d4] bg-[#faf9f6] hover:border-[#183153] hover:bg-white'
-                    }`}
+                    onClick={handleClearDetail}
+                    className="inline-flex min-h-[28px] items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-[#526071] transition hover:bg-slate-100 hover:text-[#182534]"
                   >
-                    <div className="flex items-start justify-between gap-1">
-                      <span className="text-[11px] font-bold leading-snug text-[#182534]">
-                        {spec.equipmentType
-                          .replace(' Dry Container', '')
-                          .replace(' Air ULD', ' ULD')}
-                      </span>
-                      {matchesRouteMode && (
-                        <span className="shrink-0 rounded bg-[#edf8f2] px-1 py-0.5 text-[9px] font-bold text-[#1f7a4c]">
-                          Cocok
-                        </span>
-                      )}
-                    </div>
-                    <div className="mt-1 flex items-center justify-between font-mono text-[10px] text-[#505e6c] tabular-nums">
-                      <span className="font-semibold text-[#183153]">{spec.capacityM3} m³</span>
-                      <span>{(spec.payloadKg / 1000).toFixed(1)} t</span>
-                    </div>
+                    <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                    Kosongkan
                   </button>
-                );
-              })}
-            </div>
-          </div>
+                )}
+              </div>
 
-          {/* Interactive Cargo Manifest Builder */}
-          <div className="rounded-xl border border-[#dcd5c7] bg-white p-4">
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="flex items-center gap-1.5 text-sm font-bold text-[#183153]">
-                <Package className="h-4 w-4 text-[#c44d29]" />
-                Daftar Muatan Barang
-              </h2>
-              <button
-                type="button"
-                onClick={() => applyPresetManifest('clear')}
-                className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium text-[#505e6c] hover:bg-[#f1ede4] hover:text-[#182534]"
+              {/* Mode Switcher */}
+              <div
+                role="tablist"
+                aria-label="Mode input muatan"
+                className="mt-2.5 grid grid-cols-2 rounded-lg bg-slate-100 p-0.5 text-xs"
               >
-                <RotateCcw className="h-3 w-3" />
-                Kosongkan
-              </button>
-            </div>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={cargoMode === 'quick'}
+                  onClick={() => handleSwitchCargoMode('quick')}
+                  className={`min-h-[32px] rounded-md px-2.5 py-1 transition ${
+                    cargoMode === 'quick'
+                      ? 'bg-white font-semibold text-[#183153] shadow-xs'
+                      : 'font-medium text-[#475569] hover:text-[#183153]'
+                  }`}
+                >
+                  Cepat (kg)
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={cargoMode === 'detail'}
+                  onClick={() => handleSwitchCargoMode('detail')}
+                  className={`min-h-[32px] rounded-md px-2.5 py-1 transition ${
+                    cargoMode === 'detail'
+                      ? 'bg-white font-semibold text-[#183153] shadow-xs'
+                      : 'font-medium text-[#475569] hover:text-[#183153]'
+                  }`}
+                >
+                  Detail Barang
+                </button>
+              </div>
 
-            {/* Preset Load Scenarios */}
-            <div className="mt-2.5 flex flex-wrap gap-1.5">
-              <button
-                type="button"
-                onClick={() => applyPresetManifest('route')}
-                className="inline-flex items-center gap-1 rounded-md border border-[#183153] bg-[#183153] px-2.5 py-1 text-[11px] font-semibold text-white transition hover:bg-[#c44d29] hover:border-[#c44d29]"
-              >
-                <Sparkles className="h-3 w-3" />
-                Sesuai Berat ({targetRouteWeight} kg)
-              </button>
-              <button
-                type="button"
-                onClick={() => applyPresetManifest('umkm')}
-                className="rounded-md border border-[#d6cfc2] bg-[#f8f6f1] px-2.5 py-1 text-[11px] font-medium text-[#183153] hover:border-[#183153]"
-              >
-                Campuran UMKM
-              </button>
-              <button
-                type="button"
-                onClick={() => applyPresetManifest('pallets')}
-                className="rounded-md border border-[#d6cfc2] bg-[#f8f6f1] px-2.5 py-1 text-[11px] font-medium text-[#183153] hover:border-[#183153]"
-              >
-                Isi Palet Penuh
-              </button>
-            </div>
+              {cargoMode === 'quick' ? (
+                <CargoQuickWeightPanel
+                  weightKg={quickWeightKg}
+                  maxPayloadKg={activeEquipment.payloadKg}
+                  transportMode={activeRecord.transportMode}
+                  isAirEquipment={activeEquipment.category === 'Air ULD'}
+                  overweight={isOverweight}
+                  onChangeWeight={setQuickWeightKg}
+                />
+              ) : (
+                <CargoDetailManifestPanel
+                  items={detailItems}
+                  activeEquipment={activeEquipment}
+                  totalUnits={totalDetailUnits}
+                  totalManifestWeightKg={packResult.totalWeightKg}
+                  placedWeightKg={packResult.placedWeightKg}
+                  overflowCount={packResult.overflowCount}
+                  recommendedEquipment={recommendedEquipment}
+                  hasUserEditedDetail={hasUserEditedDetail}
+                  quickWeightKg={quickWeightKg}
+                  onChangeItems={handleChangeDetailItems}
+                  onSeedExample={handleSeedDetailFromQuick}
+                  onApplyQuickEstimate={handleSeedDetailFromQuick}
+                  onUpgradeEquipment={setSelectedSpecId}
+                />
+              )}
+            </section>
 
-            {/* Individual Cargo Item Steppers */}
-            <div className="mt-3 divide-y divide-[#f0ebe0] border-t border-[#f0ebe0]">
-              {CARGO_ITEM_CATALOG.map((item) => {
-                const qty = quantities[item.kind] ?? 0;
-                return (
+            {/* Section 2: Layanan (Carrier & Transport Mode Radiogroup) */}
+            <section
+              aria-labelledby="section-layanan-heading"
+              className="border-t border-slate-100 p-4"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <h2
+                  id="section-layanan-heading"
+                  className="text-[13px] font-semibold tracking-[-0.01em] text-[#183153]"
+                >
+                  Layanan{hasMultipleRecords ? ` (${sortedRecords.length})` : ''}
+                </h2>
+
+                {hasMultipleRecords && (
                   <div
-                    key={item.kind}
-                    className="flex items-center justify-between gap-3 py-3"
+                    role="group"
+                    aria-label="Urutkan layanan"
+                    className="inline-flex rounded-lg bg-slate-100 p-0.5 text-xs"
                   >
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2">
-                        <span
-                          className="h-2.5 w-2.5 shrink-0 rounded-xs"
-                          style={{ backgroundColor: item.accentColor }}
-                        />
-                        <span className="text-xs font-bold text-[#182534]">{item.name}</span>
-                      </div>
-                      <p className="mt-0.5 text-[11px] text-[#505e6c]">{item.subtitle}</p>
-                      <p className="mt-0.5 font-mono text-[10px] text-[#4e5d6c] tabular-nums">
-                        {item.lengthM.toFixed(2)}×{item.widthM.toFixed(2)}×{item.heightM.toFixed(2)} m ·{' '}
-                        {item.weightKg} kg/unit
-                      </p>
-                    </div>
-
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => adjustQuantity(item.kind, -1)}
-                        disabled={qty <= 0}
-                        className="flex h-7 w-7 items-center justify-center rounded-md border border-[#d6cfc2] bg-[#f8f6f1] text-[#183153] transition hover:border-[#183153] hover:bg-white disabled:opacity-40"
-                        aria-label={`Kurangi ${item.name}`}
-                      >
-                        <Minus className="h-3.5 w-3.5" />
-                      </button>
-                      <span className="w-7 text-center font-mono text-xs font-bold text-[#183153] tabular-nums">
-                        {qty}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => adjustQuantity(item.kind, 1)}
-                        className="flex h-7 w-7 items-center justify-center rounded-md border border-[#183153] bg-[#183153] text-white transition hover:bg-[#c44d29] hover:border-[#c44d29]"
-                        aria-label={`Tambah ${item.name}`}
-                      >
-                        <Plus className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
+                    <button
+                      type="button"
+                      aria-pressed={sortBy === 'cheapest'}
+                      onClick={() => setSortBy('cheapest')}
+                      className={`rounded-md px-2.5 py-1 font-medium transition ${
+                        sortBy === 'cheapest'
+                          ? 'bg-white font-semibold text-[#183153] shadow-xs'
+                          : 'text-[#475569] hover:text-[#183153]'
+                      }`}
+                    >
+                      Termurah
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={sortBy === 'fastest'}
+                      onClick={() => setSortBy('fastest')}
+                      className={`rounded-md px-2.5 py-1 font-medium transition ${
+                        sortBy === 'fastest'
+                          ? 'bg-white font-semibold text-[#183153] shadow-xs'
+                          : 'text-[#475569] hover:text-[#183153]'
+                      }`}
+                    >
+                      Tercepat
+                    </button>
                   </div>
-                );
-              })}
-            </div>
+                )}
+              </div>
+
+              <div
+                role="radiogroup"
+                aria-label="Pilihan carrier dan moda"
+                className="mt-2.5 divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200/80"
+              >
+                {sortedRecords.map((rec, idx) => {
+                  const carrier = getCarrierById(rec.carrierId);
+                  const modeStyle = getModePalette(rec.transportMode);
+                  const isSelected = activeRecord.recordId === rec.recordId;
+                  const rowEst = hasLoadedCargo
+                    ? computeTariffEstimate(rec, effectiveWeightKg)
+                    : null;
+                  const rankBadge =
+                    hasMultipleRecords && idx === 0
+                      ? sortBy === 'fastest'
+                        ? 'Tercepat'
+                        : 'Termurah'
+                      : null;
+
+                  return (
+                    <button
+                      key={rec.recordId}
+                      ref={(el) => {
+                        carrierRowRefs.current[idx] = el;
+                      }}
+                      type="button"
+                      role="radio"
+                      aria-checked={isSelected}
+                      tabIndex={isSelected ? 0 : -1}
+                      onClick={() => handleSelectCarrier(rec)}
+                      onKeyDown={(e) => handleCarrierKeyDown(e, idx)}
+                      className={`flex w-full items-center justify-between gap-2 border-l-[3px] px-3 py-2.5 text-left transition ${
+                        isSelected
+                          ? 'border-l-[#c44d29] bg-[#fef6f3]'
+                          : 'border-l-transparent bg-white hover:bg-slate-50'
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="text-[13px] font-semibold text-[#182534]">
+                            {carrier?.carrierBrand}
+                          </span>
+                          {rankBadge && (
+                            <span className="rounded bg-slate-100 px-1.5 py-0.5 text-xs font-medium text-[#183153]">
+                              {rankBadge}
+                            </span>
+                          )}
+                        </div>
+                        <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[#526071]">
+                          <span
+                            className="whitespace-nowrap rounded px-1.5 py-0.5 text-xs font-semibold"
+                            style={{
+                              backgroundColor: modeStyle.bgTint,
+                              color: modeStyle.color,
+                            }}
+                          >
+                            {modeStyle.labelShort}
+                          </span>
+                          <span className="whitespace-nowrap font-mono tabular-nums">
+                            {formatLeadTime(rec.leadTimeRaw)}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="shrink-0 text-right">
+                        <div className="font-mono text-xs font-bold text-[#183153] tabular-nums">
+                          {rowEst
+                            ? formatIdr(rowEst.totalEstimateIdr)
+                            : `${formatIdr(rec.tariffIdrParsed)}/kg`}
+                        </div>
+                        {rowEst && (
+                          <div className="mt-0.5 font-mono text-xs text-[#526071] tabular-nums">
+                            {formatIdr(rec.tariffIdrParsed)}/kg
+                          </div>
+                        )}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+
+            {/* Section 3: Sticky Tariff Estimate Footer */}
+            <Stage2PriceFooter
+              activeRecord={activeRecord}
+              activeCarrierName={activeCarrier?.carrierBrand ?? ''}
+              estimate={activeEstimate}
+              overflowCount={activeOverflowCount}
+              overweight={isOverweight}
+              totalManifestWeightKg={cargoMode === 'detail' ? packResult.totalWeightKg : undefined}
+              placedWeightKg={cargoMode === 'detail' ? packResult.placedWeightKg : undefined}
+              recommendedEquipment={recommendedEquipment}
+              onUpgradeEquipment={setSelectedSpecId}
+            />
           </div>
         </aside>
       </main>
@@ -608,12 +841,17 @@ function CargoVisualizerInner() {
   );
 }
 
+function CargoVisualizerInner() {
+  const searchParams = useSearchParams();
+  return <CargoVisualizerWorkspace key={searchParams.toString()} searchParams={searchParams} />;
+}
+
 export default function CargoVisualizerPage() {
   return (
     <Suspense
       fallback={
-        <div className="flex h-screen w-screen items-center justify-center bg-[#f8f6f1] text-sm font-medium text-[#183153]">
-          Menyiapkan 3D Cargo Visualizer...
+        <div className="flex h-screen w-screen items-center justify-center bg-[#f8fafc] text-sm font-medium text-[#183153]">
+          Memuat simulasi muatan...
         </div>
       }
     >
