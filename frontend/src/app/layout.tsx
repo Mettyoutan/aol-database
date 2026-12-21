@@ -29,7 +29,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="id" className={`${golosText.variable} ${jetbrainsMono.variable}`}>
-      <body className="min-h-screen bg-[#f8f6f1] text-[#182534] antialiased">
+      <body className="min-h-screen bg-[#f8fafc] text-[#182534] antialiased">
         {children}
       </body>
     </html>

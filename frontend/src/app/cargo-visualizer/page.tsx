@@ -44,6 +44,7 @@ function CargoVisualizerInner() {
   const searchParams = useSearchParams();
   const recordParam = searchParams.get('record') ?? '';
   const weightParam = Number(searchParams.get('weight') ?? '');
+  const specParam = (searchParams.get('spec') ?? '').trim();
 
   const linkedRecord = useMemo(
     () => SHIPMENT_RECORDS.find((r) => r.recordId === recordParam) ?? null,
@@ -52,8 +53,14 @@ function CargoVisualizerInner() {
   const targetRouteWeight =
     Number.isFinite(weightParam) && weightParam > 0 ? weightParam : 1200;
 
-  // Choose initial compatible equipment spec based on linked route mode
+  // Honor ?spec= query parameter when valid, otherwise pick compatible spec for linked route mode
   const initialSpecId = useMemo(() => {
+    if (specParam) {
+      const requested = EQUIPMENT_SPECS.find(
+        (eq) => eq.specId.toLowerCase() === specParam.toLowerCase(),
+      );
+      if (requested) return requested.specId;
+    }
     if (linkedRecord) {
       const match = EQUIPMENT_SPECS.find((eq) =>
         eq.compatibleModes.includes(linkedRecord.transportMode),
@@ -61,7 +68,7 @@ function CargoVisualizerInner() {
       if (match) return match.specId;
     }
     return 'S01'; // 20ft Dry Container
-  }, [linkedRecord]);
+  }, [linkedRecord, specParam]);
 
   const [selectedSpecId, setSelectedSpecId] = useState<string>(initialSpecId);
   const [shellMode, setShellMode] = useState<ShellViewMode>('cutaway');
@@ -137,11 +144,11 @@ function CargoVisualizerInner() {
         : 'Condong Belakang (Pintu)';
 
   return (
-    <div className="flex min-h-screen flex-col bg-[#f8f6f1] text-[#182534]">
+    <div className="flex min-h-screen flex-col bg-[#f8fafc] text-[#182534]">
       <Navbar />
 
       {/* Top Route Context Ribbon */}
-      <div className="border-b border-[#dcd5c7] bg-white px-4 py-3 sm:px-6">
+      <div className="border-b border-slate-200 bg-white px-4 py-3 sm:px-6">
         <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-3">
             <Link

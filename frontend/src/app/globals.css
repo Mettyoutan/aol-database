@@ -7,12 +7,12 @@
 }
 
 :root {
-  --bg-ground: #f8f6f1;
+  --bg-ground: #f8fafc;
   --bg-surface: #ffffff;
-  --bg-subtle: #f1ede4;
+  --bg-subtle: #f1f5f9;
   --ink-primary: #182534;
-  --ink-secondary: #4e5d6c;
-  --ink-muted: #505e6c;
+  --ink-secondary: #475569;
+  --ink-muted: #526071;
   --shell-indigo: #183153;
   --shell-indigo-dark: #10233c;
   --accent-terracotta: #c44d29;
@@ -23,7 +23,9 @@
   --mode-air: #925c08;
   --mode-air-pin: #9e670b;
   --mode-multi: #6d28d9;
-  --border-hairline: #dcd5c7;
+  --border-hairline: #e2e8f0;
+  --border-divider: #f1f5f9;
+  --focus-ring: #183153;
 }
 
 @layer base {
@@ -35,16 +37,16 @@
     background-color: var(--bg-ground);
     color: var(--ink-primary);
     font-family: var(--font-sans);
-    caret-color: var(--accent-terracotta);
+    caret-color: var(--shell-indigo);
   }
 
   ::selection {
-    background-color: rgba(196, 77, 41, 0.18);
+    background-color: rgba(24, 49, 83, 0.14);
     color: #183153;
   }
 
   :focus-visible {
-    outline: 2px solid var(--accent-terracotta);
+    outline: 2px solid var(--focus-ring);
     outline-offset: 2px;
   }
 }
@@ -64,15 +66,50 @@
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(24, 49, 83, 0.22);
+  background: rgba(24, 49, 83, 0.2);
   border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(24, 49, 83, 0.42);
+  background: rgba(24, 49, 83, 0.38);
 }
 
-/* MapLibre GL JS Pos Nusantara refinements */
+/* Custom Light SaaS weight range slider */
+.nc-weight-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 6px;
+  border-radius: 9999px;
+  cursor: pointer;
+}
+
+.nc-weight-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 9999px;
+  background: #ffffff;
+  border: 2.5px solid #c44d29;
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.2);
+  transition: transform 120ms ease-out, box-shadow 120ms ease-out;
+}
+
+.nc-weight-slider::-webkit-slider-thumb:hover {
+  transform: scale(1.08);
+  box-shadow: 0 2px 6px rgba(196, 77, 41, 0.3);
+}
+
+.nc-weight-slider::-moz-range-thumb {
+  width: 18px;
+  height: 18px;
+  border-radius: 9999px;
+  background: #ffffff;
+  border: 2.5px solid #c44d29;
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.2);
+}
+
+/* MapLibre GL JS Pos Nusantara refinements (cartography preserved; attribution aligned to Light SaaS) */
 .maplibregl-map {
   font-family: var(--font-sans);
   background: #dce8ee;
@@ -81,10 +118,10 @@
 .maplibregl-ctrl-attrib {
   font-family: var(--font-sans) !important;
   font-size: 11px !important;
-  background-color: rgba(248, 246, 241, 0.9) !important;
-  color: #4e5d6c !important;
+  background-color: rgba(255, 255, 255, 0.92) !important;
+  color: #475569 !important;
   border-radius: 6px !important;
-  border: 1px solid #dcd5c7 !important;
+  border: 1px solid #e2e8f0 !important;
   margin: 0 12px 8px 0 !important;
 }
 
@@ -99,7 +136,7 @@
 }
 
 .nc-vector-marker:focus-visible {
-  outline: 2px solid #c44d29;
+  outline: 2px solid var(--focus-ring);
   outline-offset: 1px;
   border-radius: 9999px;
 }
@@ -107,4 +144,11 @@
 .nc-vector-marker:hover > span > span:last-child {
   transform: scale(1.12);
   transition: transform 140ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nc-vector-marker:hover > span > span:last-child,
+  .nc-weight-slider::-webkit-slider-thumb {
+    transition: none;
+  }
 }

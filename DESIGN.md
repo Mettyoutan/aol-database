@@ -18,17 +18,17 @@ colors:
   strait-violet-tint: "#f5f0fd"
   overweight-crimson: "#b32d14"
   overweight-tint: "#fdf1ed"
-  sea-salt-ground: "#f8f6f1"
+  sea-salt-ground: "#f8fafc"
   manifest-white: "#ffffff"
-  card-trough: "#faf9f6"
-  kraft-sand: "#f1ede4"
+  card-trough: "#f8fafc"
+  kraft-sand: "#f1f5f9"
   studio-floor: "#f3f0e8"
   map-ocean: "#dce8ee"
-  drafting-hairline: "#dcd5c7"
-  warm-divider: "#ebe6da"
+  drafting-hairline: "#e2e8f0"
+  warm-divider: "#f1f5f9"
   harbor-slate: "#182534"
-  channel-steel: "#4e5d6c"
-  ledger-muted: "#505e6c"
+  channel-steel: "#475569"
+  ledger-muted: "#526071"
   indigo-mist: "#b7c7d9"
 typography:
   metric-primary:
@@ -61,7 +61,7 @@ typography:
     lineHeight: 1.5
   label:
     fontFamily: "Golos Text, ui-sans-serif, system-ui, -apple-system, sans-serif"
-    fontSize: "0.6875rem"
+    fontSize: "0.75rem"
     fontWeight: 600
     lineHeight: 1.35
   mono-metric:
@@ -95,8 +95,8 @@ spacing:
   nav: "56px"
 components:
   navbar:
-    backgroundColor: "{colors.archipelago-indigo}"
-    textColor: "{colors.manifest-white}"
+    backgroundColor: "{colors.manifest-white}"
+    textColor: "{colors.archipelago-indigo}"
     typography: "{typography.body}"
     height: "{spacing.nav}"
     padding: "0 24px"
@@ -104,7 +104,7 @@ components:
     backgroundColor: "{colors.pos-terracotta}"
     textColor: "{colors.manifest-white}"
     typography: "{typography.body}"
-    rounded: "{rounded.lg}"
+    rounded: "{rounded.xl}"
     padding: "10px 16px"
   button-primary-hover:
     backgroundColor: "{colors.kiln-terracotta}"
@@ -113,7 +113,7 @@ components:
     backgroundColor: "{colors.sea-salt-ground}"
     textColor: "{colors.archipelago-indigo}"
     typography: "{typography.body-compact}"
-    rounded: "{rounded.lg}"
+    rounded: "{rounded.xl}"
     padding: "8px 12px"
   button-secondary-hover:
     backgroundColor: "{colors.manifest-white}"
@@ -122,20 +122,20 @@ components:
     backgroundColor: "{colors.card-trough}"
     textColor: "{colors.harbor-slate}"
     typography: "{typography.body}"
-    rounded: "{rounded.lg}"
-    padding: "8px 32px 8px 36px"
+    rounded: "{rounded.xl}"
+    padding: "8px 40px 8px 36px"
   input-field-focus:
     backgroundColor: "{colors.manifest-white}"
     textColor: "{colors.harbor-slate}"
   chip-origin:
-    backgroundColor: "{colors.sea-salt-ground}"
-    textColor: "{colors.archipelago-indigo}"
+    backgroundColor: "{colors.kraft-sand}"
+    textColor: "{colors.channel-steel}"
     typography: "{typography.label}"
-    rounded: "{rounded.md}"
-    padding: "4px 8px"
+    rounded: "{rounded.lg}"
+    padding: "6px 8px"
   chip-origin-active:
-    backgroundColor: "{colors.archipelago-indigo}"
-    textColor: "{colors.manifest-white}"
+    backgroundColor: "{colors.manifest-white}"
+    textColor: "{colors.archipelago-indigo}"
   badge-mode-sea:
     backgroundColor: "{colors.java-sea-tint}"
     textColor: "{colors.java-sea-teal}"
@@ -191,17 +191,17 @@ components:
 
 ## Overview
 
-**Creative North Star: "Pos Nusantara"**
+**Creative North Star: "Pos Nusantara — Full Light SaaS over Nautical Cartography"**
 
-Pos Nusantara (`seed:5e66525217b2b942`, Operate mode) treats domestic Indonesian freight planning like an official maritime postal ledger laid over a calm, sunlit nautical chart. A crisp deep-indigo navigation beam anchors the top edge of every screen while warm sea-salt paper surfaces, 1px drafting hairlines, terracotta route stamps (`IDJKT → UPG`), and fixed-column carrier schedules deliver high operational density without visual noise.
+Pos Nusantara (`seed:5e66525217b2b942`, Operate mode) layers crisp translucent white Light SaaS workspace chrome (`bg-white/95`, `backdrop-blur-md`, cool-slate hairlines `#e2e8f0`, `#f8fafc` inset fills) cleanly over an untouched, sunlit **MapLibre GL JS** vector nautical chart of Indonesia. Archipelago Indigo (`#183153`) anchors primary typography, wordmarks, and active chrome, while Pos Terracotta (`#c44d29`) is reserved strictly for the single primary action button, active navigation underline, and selected corridor accent.
 
-This visual world deliberately rejects two common logistics cliches: generic cool-gray SaaS admin dashboards packed with nested cards, and dark-mode 3D "command centers" that obscure geographic clarity with neon glows or decorative globes. On the main route workspace (`/`), a custom daylight **MapLibre GL JS** vector nautical chart (layered over a bundled offline-safe Indonesia GeoJSON base) owns the full viewport with toggleable 2.5D perspective (`pitch: 36°–44°`), maritime strait corridors, and elevated 3D WebGL parabolic flight arcs for air cargo—revealing route complexity progressively only after origin and destination are chosen. Accurate 3D physical cargo geometry is reserved exclusively for `/cargo-visualizer`, where a bright architectural studio stage renders ISO sea containers and contoured Air ULDs at physical meter scale.
+On the main route workspace (`/`), the custom daylight **Pos Nusantara** vector chart (backed by bundled offline-safe Indonesia GeoJSON) owns the full viewport with toggleable 2.5D perspective (`pitch: 36°–44°`), maritime strait corridors, and elevated 3D WebGL parabolic flight arcs for air cargo—while the floating Route Planner uses a two-state auto-collapsing search header (`Origin (UN/LOCODE) → Destination [Ubah]`), single 4-hub segmented control, and a sticky bottom CTA footer so primary actions stay above the `1440×900` fold. Accurate 3D physical cargo geometry remains focused on `/cargo-visualizer`.
 
 **Key Characteristics:**
-- Daylight maritime palette grounded on Sea-Salt Parchment (`#f8f6f1`), framed by Archipelago Indigo (`#183153`) and punctuated by Pos Terracotta (`#c44d29`).
-- Progressive disclosure from a single compact floating search card over full-bleed Indonesia cartography into a scrollable route ledger, weight calculator, and optional 21-table infrastructure drawer.
-- Split-flap fixed-column carrier comparison paired with tabular `JetBrains Mono` readouts for UN/LOCODEs, distances, lead times, Rupiah totals, and container payload metrics.
-- Seamless two-workspace continuity between the 2D Map Route Finder (`/`) and the bright 3D Cargo Load Visualizer (`/cargo-visualizer`) carrying active route, carrier, mode, and cargo weight context.
+- Full Light SaaS workspace surfaces (`#ffffff` / `bg-white/95` translucent overlays, `#f8fafc` neutral ground and insets, `#e2e8f0` outer hairlines, `#f1f5f9` internal dividers) contrasted cleanly against the untouched Pos Nusantara ocean canvas (`#dce8ee`) and Indonesian parchment landmass (`#f4f0e6`).
+- Two-state progressive disclosure: resting search card with a single 4-hub segmented control and 4 single-row popular destinations collapses automatically into a ~76px active-corridor summary bar (`[Ubah]`) with a sticky bottom footer pinning both `Simulasi Muatan di 3D Cargo Visualizer` and `Detail 21 Tabel`.
+- Accessible keyboard-first architecture: Route Planner precedes the map in DOM order, 27 hub markers use roving `tabindex`, `/` focuses destination search, and carrier comparison rows implement `role="radiogroup"` with a `3px` left Pos Terracotta active indicator.
+- Seamless bidirectional URL state (`origin`, `dest`, `weight`, `sort`, `record`) and deep-link continuity to `/cargo-visualizer?record=...&weight=...&spec=...`.
 
 ## Colors
 
@@ -222,19 +222,15 @@ Warm maritime daylight neutrals carry an authoritative deep-indigo shell, a sing
 - **Strait Violet** (`#6d28d9`) & **Strait Violet Tint** (`#f5f0fd`, border `#d7c3fa`): Semantic color for combined multimodal corridors (`Darat / Laut`, `Darat / Multimodal`).
 - **Overweight Crimson** (`#b32d14`) & **Overweight Tint** (`#fdf1ed`, border `#e6b3a5`): Hard alert color reserved exclusively for exceeding maximum container/ULD payload weight (`overweight` badge, payload counter, and bar fill).
 
-### Neutral
-- **Sea-Salt Ground** (`#f8f6f1`): Primary page canvas, resting secondary buttons, origin/weight chips, corridor summary box, and map-drawer metadata blocks.
-- **Manifest White** (`#ffffff`): Floating route planner card, 21-table details drawer, visualizer panel cards, carrier table body, map stamps, and focused form inputs.
-- **Card Trough** (`#faf9f6`): Inset resting fill for selects, text inputs, equipment option tiles, visualizer viewport toolbar, and scrollable results rail.
-- **Kraft Sand** (`#f1ede4`): Tonal pill surface for "Gunakan Lokasi Saya", active keyboard-highlighted combobox rows, route count badges, equipment dimension tags, and close-button hovers.
-- **Studio Floor** (`#f3f0e8`): Bright architectural WebGL background for the 3D Cargo Load Visualizer stage.
-- **Map Ocean** (`#dce8ee`): MapLibre GL JS Pos Nusantara ocean canvas paired with warm Indonesian landmass parchment (`#f4f0e6`), muted neighboring nations (`#e9e5dc`), and subtle nautical graticules (`#c7dae3`).
-- **Drafting Hairline** (`#dcd5c7`): Canonical 1px structural outer border for cards, drawers, tables, segmented controls, and map controls.
-- **Warm Divider** (`#ebe6da`): Canonical 1px internal row/section divider and horizontal progress-bar track.
-- **Harbor Slate** (`#182534`): Primary body copy, table cell values, and form input text.
-- **Channel Steel** (`#4e5d6c`): Secondary metadata, helper copy, inactive tab text, and carrier sub-labels.
-- **Ledger Muted** (`#505e6c`): Micro labels, uppercase column headers, and numeric units.
-- **Indigo Mist** (`#b7c7d9`): Inactive navigation links and secondary metadata inside dark indigo bars and headers.
+### Neutral (Full Light SaaS Chrome + Preserved Map Canvas)
+- **Light SaaS Ground (`#f8fafc`)**: Page canvas, inset KPI strips, form input resting fills, secondary buttons, and drawer info blocks.
+- **Manifest White (`#ffffff` / `bg-white/95 backdrop-blur-md`)**: Top navigation bar, floating Route Planner card, sticky bottom CTA footer, 21-table details drawer header and body, combobox listbox, and floating map controls.
+- **Slate Tray (`#f1f5f9`)**: Segmented control trays (4-hub selector, sort toggle), subtle badge fills, and internal 1px dividers (`slate-100`).
+- **Cool Slate Hairline (`#e2e8f0`)**: Canonical 1px structural outer border for navbar, floating panels, drawers, tables, and map controls.
+- **Studio Floor (`#f3f0e8`)**: Bright architectural WebGL background for the 3D Cargo Load Visualizer stage.
+- **Map Ocean (`#dce8ee`)**: Strictly preserved MapLibre GL JS Pos Nusantara ocean canvas paired with warm Indonesian landmass parchment (`#f4f0e6`), muted neighboring nations (`#e9e5dc`), and subtle nautical graticules (`#c7dae3`).
+- **Harbor Slate (`#182534`)**: Primary body copy, table cell values, and form input text.
+- **Channel Steel (`#475569`) & Ledger Muted (`#526071`)**: Secondary metadata, helper captions (`>= 12px`), inactive tab text, and numeric units meeting WCAG AA contrast on `#ffffff` and `#f8fafc`.
 
 ### Named Rules
 **The One-Accent Corridor Rule.** Reserve Pos Terracotta (`#c44d29`) strictly for the active shipment decision path—primary CTA, active tab underline, selected row ring, and active route/origin highlights—while Archipelago Indigo (`#183153`) owns structural chrome and secondary toggles. Audit test: no viewport should contain more than one solid terracotta primary CTA button at a time.
@@ -294,9 +290,8 @@ Borders are universally crisp `1px` solid hairlines (`#dcd5c7` outer, `#ebe6da` 
 ## Components
 
 ### Top Navigation Bar (`navbar`)
-A taut 56px Archipelago Indigo (`#183153`) beam with a `1px` Deep Hull Indigo (`#10233c`) bottom border uniting both workspaces.
-- **Structure:** Left terracotta brand emblem (`32×32px`, `6px` radius) with stacked layered-cargo inline SVG + `Nusantara Cargo` wordmark; center full-height workspace tabs (`Peta Rute`, `3D Cargo Visualizer`) with a `3px` rounded-top terracotta (`#c44d29`) bottom indicator on the active route; right `21 Tabel 3NF` mono badge (`bg-white/8 border-white/15`) and `Admin` readiness popover button (`bg-white/10 border-white/20`).
-- **States:** Inactive links use Indigo Mist (`#b7c7d9`) transitioning to `#ffffff` on hover; `Admin` popover dismisses on button toggle or `Escape`.
+A crisp 56px Full Light SaaS bar (`bg-white/95 backdrop-blur-md border-b border-slate-200/90`) uniting both `/` and `/cargo-visualizer`.
+- **Structure:** Left Pos Terracotta (`#c44d29`) brand emblem (`32×32px`, `8px` radius) + `Nusantara Cargo` wordmark in Archipelago Indigo (`#183153`) with no subtitle tagline; center workspace tabs (`Peta Rute` rendered as one single span without double-space gap, `3D Cargo Visualizer`) with a `3px` Pos Terracotta bottom indicator; right subtle Light SaaS `Admin` trigger (`>= 44×44px` on mobile) opening an operational-readiness popover with outside-click/`Escape` dismissal and focus restoration. The `21 Tabel 3NF` provenance indicator lives in the 21-table details drawer footer.
 
 ### Primary CTA Button (`button-primary`)
 The single warm terracotta action propelling the user from route evaluation into 3D load simulation.

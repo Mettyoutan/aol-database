@@ -167,8 +167,6 @@ export const POPULAR_DESTINATIONS = [
   'Medan',
   'Balikpapan',
   'Denpasar',
-  'Jayapura',
-  'Pekanbaru',
 ];
 
 export interface SimulatedUserCity {
@@ -178,12 +176,46 @@ export interface SimulatedUserCity {
 }
 
 export const QUICK_GPS_PRESETS: SimulatedUserCity[] = [
-  { label: 'Jakarta Selatan (SCBD)', lat: -6.225, lng: 106.809 },
-  { label: 'Bekasi / Cikarang', lat: -6.285, lng: 107.145 },
+  { label: 'Jakarta Selatan', lat: -6.225, lng: 106.809 },
   { label: 'Bandung Kota', lat: -6.917, lng: 107.619 },
   { label: 'Surabaya Pusat', lat: -7.257, lng: 112.752 },
   { label: 'Malang Kota', lat: -7.966, lng: 112.632 },
 ];
+
+export const ISLAND_GROUP_ORDER = [
+  'Sumatra',
+  'Java',
+  'Bali & Nusa Tenggara',
+  'Kalimantan',
+  'Sulawesi',
+  'Maluku',
+  'Papua',
+] as const;
+
+/**
+ * Normalizes raw Lead Time strings from the dataset (e.g. "5-7 HARI", "1-2 HARI")
+ * into a single consistent Bahasa Indonesia format ("5–7 hari") without inventing
+ * dates or SLAs for unparseable/missing values.
+ */
+export function formatLeadTime(raw: string | null | undefined): string {
+  const trimmed = (raw ?? '').trim();
+  if (!trimmed) return 'Estimasi belum tersedia';
+
+  const rangeMatch = trimmed.match(/^(\d+)\s*[-–—]\s*(\d+)\s*(?:hari|hr\.?)?$/i);
+  if (rangeMatch) {
+    return `${rangeMatch[1]}–${rangeMatch[2]} hari`;
+  }
+
+  const singleMatch = trimmed.match(/^(\d+)\s*(?:hari|hr\.?)?$/i);
+  if (singleMatch) {
+    return `${singleMatch[1]} hari`;
+  }
+
+  return trimmed
+    .replace(/\bHARI\b/g, 'hari')
+    .replace(/\bhr\.?\b/gi, 'hari')
+    .replace(/\s*-\s*/g, '–');
+}
 
 // Generate smooth curved geodesic-like polyline coordinates [lat, lng] between two points
 export function buildCurvedRoutePoints(
