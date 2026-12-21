@@ -87,6 +87,60 @@ export const EQUIPMENT_SPECS: EquipmentSpec[] = [
   ...BASE_EQUIPMENT_SPECS.slice(5),
 ];
 
+export function getEquipmentCategoryForMode(mode: TransportMode): EquipmentSpec['category'] {
+  return mode === 'Udara' ? 'Air ULD' : 'Sea Container';
+}
+
+export function isEquipmentCompatibleWithMode(
+  spec: EquipmentSpec,
+  mode: TransportMode,
+): boolean {
+  return spec.category === getEquipmentCategoryForMode(mode);
+}
+
+export function getEquipmentSpecsForMode(mode: TransportMode): {
+  primary: EquipmentSpec[];
+  secondary: EquipmentSpec[];
+} {
+  const targetCategory = getEquipmentCategoryForMode(mode);
+  const primary: EquipmentSpec[] = [];
+  const secondary: EquipmentSpec[] = [];
+  for (const spec of EQUIPMENT_SPECS) {
+    if (spec.category === targetCategory) {
+      primary.push(spec);
+    } else {
+      secondary.push(spec);
+    }
+  }
+  return { primary, secondary };
+}
+
+export function getEquipmentShortLabel(spec: EquipmentSpec): string {
+  switch (spec.specId) {
+    case 'S01':
+      return '20ft';
+    case 'S02':
+      return '40ft';
+    case 'S03':
+      return '40ft HC';
+    case 'S04':
+      return '45ft HC';
+    case 'S05':
+      return 'LD3-45';
+    case 'S06':
+      return 'LD2';
+    case 'S07':
+      return 'LD3 (AKE)';
+    case 'S08':
+      return 'LD1 (AKC)';
+    default:
+      return spec.equipmentType
+        .replace(' High Cube Dry Container', ' HC')
+        .replace(' Dry Container', '')
+        .replace(' Air ULD', '');
+  }
+}
+
 // Semantic colors per transport mode (WCAG AA compliant contrast on tinted badges)
 export function getModePalette(mode: TransportMode): {
   color: string;
@@ -551,4 +605,71 @@ export function buildSuggestedManifestForWeight(
   const rem = Math.max(0, safeWeight - pallets * 420 - drums * 210);
   const cartons = Math.max(2, Math.min(32, Math.round(rem / 24)));
   return { pallet: pallets, carton: cartons, drum: drums, crate: 0, coldbox: 0 };
+}
+
+function sortBySmallestCapacity(specs: EquipmentSpec[]): EquipmentSpec[] {
+  return specs
+    .slice()
+    .sort((a, b) => a.capacityM3 - b.capacityM3 || a.payloadKg - b.payloadKg);
+}
+
+function specAccommodatesLoad(
+  spec: EquipmentSpec,
+  weightKg: number,
+  quantities?: CargoLoadQuantities,
+): boolean {
+  if (weightKg > spec.payloadKg) return false;
+  if (!quantities) return true;
+  const pack = packCargoIntoContainer(spec, quantities);
+  return pack.overflowCount === 0 && !pack.overweight && pack.placedWeightKg <= spec.payloadKg;
+}
+
+/**
+ * Selects the default compatible Equipment Spec for a Transport Mode.
+ * When a non-empty load is provided, picks the smallest compatible spec that fits it;
+ * otherwise returns the first spec in the mode's primary category.
+ */
+export function getDefaultCompatibleEquipment(
+  mode: TransportMode,
+  quantities?: CargoLoadQuantities,
+  weightKg = 0,
+): EquipmentSpec {
+  const { primary } = getEquipmentSpecsForMode(mode);
+  const hasItems = quantities
+    ? Object.values(quantities).some((qty) => Math.max(0, Math.floor(qty ?? 0)) > 0)
+    : false;
+  const safeWeight = Math.max(0, Number.isFinite(weightKg) ? weightKg : 0);
+
+  if (!hasItems && safeWeight === 0) {
+    return primary[0] ?? EQUIPMENT_SPECS[0];
+  }
+
+  const ordered = sortBySmallestCapacity(primary);
+  const fit = ordered.find((spec) => specAccommodatesLoad(spec, safeWeight, quantities));
+  return fit ?? primary[0] ?? EQUIPMENT_SPECS[0];
+}
+
+/**
+ * Finds the smallest compatible Equipment Spec (excluding currentSpecId) that
+ * accommodates both the load weight and physical cargo dimensions without overflow
+ * or payload overrun. Returns null if no compatible spec can fit the load.
+ */
+export function findRecommendedEquipment(
+  weightKg: number,
+  quantities: CargoLoadQuantities,
+  mode: TransportMode,
+  currentSpecId: string,
+): EquipmentSpec | null {
+  const safeWeight = Math.max(0, Number.isFinite(weightKg) ? weightKg : 0);
+  const { primary } = getEquipmentSpecsForMode(mode);
+  const candidates = sortBySmallestCapacity(
+    primary.filter((spec) => spec.specId !== currentSpecId),
+  );
+
+  for (const candidate of candidates) {
+    if (specAccommodatesLoad(candidate, safeWeight, quantities)) {
+      return candidate;
+    }
+  }
+  return null;
 }
