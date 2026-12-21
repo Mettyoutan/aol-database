@@ -579,7 +579,7 @@ function RouteDashboardInner() {
               <History className="h-3.5 w-3.5 text-[#0e7490]" />
               <span>Riwayat</span>
               {(savedSearches.length > 0 || historyItems.length > 0) && (
-                <span className="rounded bg-[#183153] px-1 font-mono text-[10px] text-white">
+                <span className="rounded bg-[#183153] px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-white">
                   {savedSearches.length + historyItems.length}
                 </span>
               )}
@@ -997,7 +997,7 @@ function RouteDashboardInner() {
                   value={lengthDraft}
                   onChange={(e) => setLengthDraft(e.target.value)}
                   aria-label="Panjang kemasan dalam cm"
-                  className="rounded-md border border-[#d6cfc2] bg-[#faf9f6] px-2 py-1 font-mono text-xs text-[#182534] placeholder:text-[#6b7885] focus:border-[#183153] focus:bg-white focus:outline-none"
+                  className="rounded-md border border-[#d6cfc2] bg-[#faf9f6] px-2 py-1 text-xs tabular-nums text-[#182534] placeholder:text-[#6b7885] focus:border-[#183153] focus:bg-white focus:outline-none"
                 />
                 <input
                   type="number"
@@ -1006,7 +1006,7 @@ function RouteDashboardInner() {
                   value={widthDraft}
                   onChange={(e) => setWidthDraft(e.target.value)}
                   aria-label="Lebar kemasan dalam cm"
-                  className="rounded-md border border-[#d6cfc2] bg-[#faf9f6] px-2 py-1 font-mono text-xs text-[#182534] placeholder:text-[#6b7885] focus:border-[#183153] focus:bg-white focus:outline-none"
+                  className="rounded-md border border-[#d6cfc2] bg-[#faf9f6] px-2 py-1 text-xs tabular-nums text-[#182534] placeholder:text-[#6b7885] focus:border-[#183153] focus:bg-white focus:outline-none"
                 />
                 <input
                   type="number"
@@ -1015,7 +1015,7 @@ function RouteDashboardInner() {
                   value={heightDraft}
                   onChange={(e) => setHeightDraft(e.target.value)}
                   aria-label="Tinggi kemasan dalam cm"
-                  className="rounded-md border border-[#d6cfc2] bg-[#faf9f6] px-2 py-1 font-mono text-xs text-[#182534] placeholder:text-[#6b7885] focus:border-[#183153] focus:bg-white focus:outline-none"
+                  className="rounded-md border border-[#d6cfc2] bg-[#faf9f6] px-2 py-1 text-xs tabular-nums text-[#182534] placeholder:text-[#6b7885] focus:border-[#183153] focus:bg-white focus:outline-none"
                 />
               </div>
               {parsedDims.partialError && (
@@ -1123,7 +1123,7 @@ function RouteDashboardInner() {
                     <div className="flex items-center gap-2">
                       <span
                         title={`UN/LOCODE ${activeRecord.originUnlocode} ke ${activeDestCode}`}
-                        className="rounded border border-[#183153] bg-[#f8f6f1] px-2 py-0.5 font-mono text-xs font-bold text-[#183153]"
+                        className="rounded border border-[#dcd5c7] bg-[#f8f6f1] px-2 py-0.5 text-xs font-bold text-[#183153]"
                       >
                         <span className="text-[#b34220]">{activeRecord.originUnlocode}</span>
                         <span className="text-[#4e5d6c]"> → </span>
