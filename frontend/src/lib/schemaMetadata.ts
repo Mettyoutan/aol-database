@@ -1,5 +1,5 @@
-export type SchemaGroup = 'core_3nf' | 'app_auth';
-export type ErdColumnLayout = 'left' | 'middle' | 'right' | 'app';
+export type SchemaGroup = 'core_3nf';
+export type ErdColumnLayout = 'left' | 'middle' | 'right';
 
 export interface SchemaColumnMeta {
   name: string;
@@ -508,80 +508,6 @@ export const FALLBACK_SCHEMA_TABLES: SchemaTableMeta[] = [
     sampleRows: [
       { origin_unlocode: 'IDJKT', item_seq: 1, facility_type: 'Quay Container Crane (QCC)', capacity_text: '40–65 Ton' },
     ],
-  },
-
-  // App & Auth Tables (3)
-  {
-    name: 'users',
-    group: 'app_auth',
-    erdColumn: 'app',
-    erdOrder: 1,
-    description: 'Akun autentikasi & RBAC (terpisah dari 21 tabel inti)',
-    rowCount: 2,
-    columns: [
-      col('user_id', 'int', { pk: true }),
-      col('username', 'varchar(50)', { nullable: false }),
-      col('email', 'varchar(255)', { nullable: false }),
-      col('password_hash', 'varchar(255)', { nullable: false }),
-      col('role', "enum('user','admin')", { nullable: false }),
-      col('created_at', 'timestamp', { nullable: false }),
-      col('updated_at', 'timestamp', { nullable: false }),
-    ],
-    sampleRows: [
-      { user_id: 1, username: 'admin', email: 'admin@logistics.local', role: 'admin', created_at: '2026-12-21T08:00:00Z', updated_at: '2026-12-21T08:00:00Z' },
-      { user_id: 2, username: 'pengirim', email: 'pengirim@logistics.local', role: 'user', created_at: '2026-12-21T08:00:00Z', updated_at: '2026-12-21T08:00:00Z' },
-    ],
-  },
-  {
-    name: 'saved_searches',
-    group: 'app_auth',
-    erdColumn: 'app',
-    erdOrder: 2,
-    description: 'Daftar pencarian tersimpan milik user',
-    rowCount: 0,
-    columns: [
-      col('search_id', 'int', { pk: true }),
-      col('user_id', 'int', { fk: ['users', 'user_id'], nullable: false }),
-      col('label', 'varchar(120)'),
-      col('origin_unlocode', 'varchar(10)'),
-      col('destination_query', 'varchar(150)', { nullable: false }),
-      col('weight_kg', 'double', { nullable: false }),
-      col('length_cm', 'double'),
-      col('width_cm', 'double'),
-      col('height_cm', 'double'),
-      col('cargo_type', "enum('regular','coldchain')", { nullable: false }),
-      col('commodity_id', 'varchar(10)'),
-      col('transport_mode', 'varchar(100)'),
-      col('carrier_id', 'varchar(10)'),
-      col('created_at', 'timestamp', { nullable: false }),
-    ],
-    sampleRows: [],
-  },
-  {
-    name: 'calculation_history',
-    group: 'app_auth',
-    erdColumn: 'app',
-    erdOrder: 3,
-    description: 'Riwayat kalkulasi otomatis milik user',
-    rowCount: 0,
-    columns: [
-      col('history_id', 'int', { pk: true }),
-      col('user_id', 'int', { fk: ['users', 'user_id'], nullable: false }),
-      col('origin_unlocode', 'varchar(10)'),
-      col('destination_query', 'varchar(150)', { nullable: false }),
-      col('weight_kg', 'double', { nullable: false }),
-      col('length_cm', 'double'),
-      col('width_cm', 'double'),
-      col('height_cm', 'double'),
-      col('cargo_type', "enum('regular','coldchain')", { nullable: false }),
-      col('commodity_id', 'varchar(10)'),
-      col('selected_record_id', 'varchar(20)'),
-      col('estimated_tariff_idr', 'double'),
-      col('billable_weight_kg', 'double'),
-      col('result_count', 'int', { nullable: false }),
-      col('created_at', 'timestamp', { nullable: false }),
-    ],
-    sampleRows: [],
   },
 ];
 

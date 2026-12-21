@@ -2,7 +2,6 @@ import { Router, type Request, type Response, type NextFunction } from 'express'
 import type { RowDataPacket } from 'mysql2/promise';
 import { z } from 'zod';
 import { executeSql, queryRows, type SqlParam } from '../config/db.js';
-import { requireAdmin } from '../middleware/auth.js';
 import { AppError } from '../utils/errors.js';
 import { getParamString, getQueryString, toNullableNumber } from '../utils/validation.js';
 
@@ -327,7 +326,7 @@ router.get('/transport-modes/:mode', async (req: Request, res: Response, next: N
 /**
  * Admin junction management for transport_mode_equipment
  */
-router.post('/transport-modes/:mode/equipment', requireAdmin, async (req: Request, res: Response, next: NextFunction) => {
+router.post('/transport-modes/:mode/equipment', async (req: Request, res: Response, next: NextFunction) => {
   try {
     const mode = getParamString(req.params.mode);
     const { spec_id } = linkEquipmentSchema.parse(req.body);
@@ -341,7 +340,7 @@ router.post('/transport-modes/:mode/equipment', requireAdmin, async (req: Reques
   }
 });
 
-router.delete('/transport-modes/:mode/equipment/:specId', requireAdmin, async (req: Request, res: Response, next: NextFunction) => {
+router.delete('/transport-modes/:mode/equipment/:specId', async (req: Request, res: Response, next: NextFunction) => {
   try {
     const mode = getParamString(req.params.mode);
     const specId = getParamString(req.params.specId);
@@ -361,7 +360,7 @@ router.delete('/transport-modes/:mode/equipment/:specId', requireAdmin, async (r
 /**
  * Admin junction management for transport_mode_incoterms
  */
-router.post('/transport-modes/:mode/incoterms', requireAdmin, async (req: Request, res: Response, next: NextFunction) => {
+router.post('/transport-modes/:mode/incoterms', async (req: Request, res: Response, next: NextFunction) => {
   try {
     const mode = getParamString(req.params.mode);
     const { incoterm_code } = linkIncotermSchema.parse(req.body);
@@ -375,7 +374,7 @@ router.post('/transport-modes/:mode/incoterms', requireAdmin, async (req: Reques
   }
 });
 
-router.delete('/transport-modes/:mode/incoterms/:incotermCode', requireAdmin, async (req: Request, res: Response, next: NextFunction) => {
+router.delete('/transport-modes/:mode/incoterms/:incotermCode', async (req: Request, res: Response, next: NextFunction) => {
   try {
     const mode = getParamString(req.params.mode);
     const incotermCode = getParamString(req.params.incotermCode);
@@ -395,7 +394,7 @@ router.delete('/transport-modes/:mode/incoterms/:incotermCode', requireAdmin, as
 /**
  * Admin junction management for transport_mode_commodities
  */
-router.post('/transport-modes/:mode/commodities', requireAdmin, async (req: Request, res: Response, next: NextFunction) => {
+router.post('/transport-modes/:mode/commodities', async (req: Request, res: Response, next: NextFunction) => {
   try {
     const mode = getParamString(req.params.mode);
     const { commodity_id } = linkCommoditySchema.parse(req.body);
@@ -409,7 +408,7 @@ router.post('/transport-modes/:mode/commodities', requireAdmin, async (req: Requ
   }
 });
 
-router.delete('/transport-modes/:mode/commodities/:commodityId', requireAdmin, async (req: Request, res: Response, next: NextFunction) => {
+router.delete('/transport-modes/:mode/commodities/:commodityId', async (req: Request, res: Response, next: NextFunction) => {
   try {
     const mode = getParamString(req.params.mode);
     const commodityId = getParamString(req.params.commodityId);

@@ -2,7 +2,6 @@ import { Router, type Request, type Response } from 'express';
 import type { RowDataPacket } from 'mysql2/promise';
 import { z } from 'zod';
 import { executeSql, queryRows, type SqlParam } from '../../config/db.js';
-import { requireAdmin } from '../../middleware/auth.js';
 import { parseCoordinates } from '../../utils/coordinates.js';
 import { AppError } from '../../utils/errors.js';
 import {
@@ -190,7 +189,7 @@ router.get('/destinations/:destinationCityRaw', async (req: Request, res: Respon
   });
 });
 
-router.post('/destinations', requireAdmin, async (req: Request, res: Response) => {
+router.post('/destinations', async (req: Request, res: Response) => {
   const payload = createDestinationSchema.parse(req.body);
 
   await executeSql(
@@ -209,7 +208,7 @@ router.post('/destinations', requireAdmin, async (req: Request, res: Response) =
   res.status(201).json({ data: created });
 });
 
-router.put('/destinations/:destinationCityRaw', requireAdmin, async (req: Request, res: Response) => {
+router.put('/destinations/:destinationCityRaw', async (req: Request, res: Response) => {
   const destinationCityRaw = getParamString(req.params.destinationCityRaw);
   const payload = updateDestinationSchema.parse(req.body);
 
@@ -230,7 +229,6 @@ router.put('/destinations/:destinationCityRaw', requireAdmin, async (req: Reques
 
 router.delete(
   '/destinations/:destinationCityRaw',
-  requireAdmin,
   async (req: Request, res: Response) => {
     const destinationCityRaw = getParamString(req.params.destinationCityRaw);
     const result = await executeSql(

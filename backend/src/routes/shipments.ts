@@ -3,7 +3,6 @@ import { Router, type Request, type Response } from 'express';
 import type { RowDataPacket } from 'mysql2/promise';
 import { z } from 'zod';
 import { executeSql, queryRows, type SqlParam } from '../config/db.js';
-import { requireAdmin } from '../middleware/auth.js';
 import { AppError } from '../utils/errors.js';
 import { parseLeadTime } from '../utils/leadTime.js';
 import {
@@ -209,7 +208,7 @@ router.get('/:recordId', async (req: Request, res: Response) => {
   res.json({ data: record });
 });
 
-router.post('/', requireAdmin, async (req: Request, res: Response) => {
+router.post('/', async (req: Request, res: Response) => {
   const payload = createShipmentSchema.parse(req.body);
   const recordId = payload.record_id ?? generateRecordId();
 
@@ -256,7 +255,7 @@ router.post('/', requireAdmin, async (req: Request, res: Response) => {
   res.status(201).json({ data: created });
 });
 
-router.put('/:recordId', requireAdmin, async (req: Request, res: Response) => {
+router.put('/:recordId', async (req: Request, res: Response) => {
   const recordId = getParamString(req.params.recordId);
   const payload = updateShipmentSchema.parse(req.body);
 
@@ -291,7 +290,7 @@ router.put('/:recordId', requireAdmin, async (req: Request, res: Response) => {
   res.status(200).json({ data: updated });
 });
 
-router.delete('/:recordId', requireAdmin, async (req: Request, res: Response) => {
+router.delete('/:recordId', async (req: Request, res: Response) => {
   const recordId = getParamString(req.params.recordId);
   const result = await executeSql(
     'DELETE FROM shipment_records WHERE record_id = ?',

@@ -1,27 +1,14 @@
 import assert from 'node:assert/strict';
 import type { AddressInfo } from 'node:net';
 import { createApp } from '../app.js';
-import { env } from '../config/env.js';
 import { executeSql, pool, queryRows } from '../config/db.js';
 import type { RowDataPacket } from 'mysql2/promise';
 
-function extractCookie(res: Response): string {
-  const setCookie = res.headers.get('set-cookie');
-  if (!setCookie) return '';
-  return setCookie.split(';')[0] ?? '';
-}
-
 async function runVerification(): Promise<void> {
-  const adminUsername = process.env.SEED_ADMIN_USERNAME;
-  const adminPassword = process.env.SEED_ADMIN_PASSWORD;
-  assert.ok(adminUsername && adminPassword, 'SEED_ADMIN_USERNAME and SEED_ADMIN_PASSWORD must be set in backend/.env');
-
   const app = createApp();
   const server = app.listen(0);
   const { port } = server.address() as AddressInfo;
   const baseUrl = `http://127.0.0.1:${port}`;
-  const testUsername = `verify_user_${Date.now()}`;
-  const testEmail = `${testUsername}@example.com`;
   let createdShipmentId: string | null = null;
   let createdWarehouseId: string | null = null;
   let createdModeEqLink: { mode: string; specId: string } | null = null;
@@ -162,54 +149,34 @@ async function runVerification(): Promise<void> {
     }
     console.log(`✓ All ${filteredPaths.length} filtered reference & modularized location endpoints returned 200`);
 
-    // 11. Auth & RBAC flow
-    const unauthPost = await fetch(`${baseUrl}/api/shipments`, {
+    // 11. Open Schema Viewer (21 core 3NF tables, no auth required) & /api/auth removed
+    const authRemovedRes = await fetch(`${baseUrl}/api/auth/login`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({}),
     });
-    assert.equal(unauthPost.status, 401);
+    assert.equal(authRemovedRes.status, 404);
 
-    const regRes = await fetch(`${baseUrl}/api/auth/register`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        username: testUsername,
-        email: testEmail,
-        password: 'TestUserPass123!',
-      }),
-    });
-    assert.equal(regRes.status, 201);
-    const userCookie = extractCookie(regRes);
-    assert.ok(userCookie.startsWith(`${env.AUTH_COOKIE_NAME}=`));
+    const schemaRes = await fetch(`${baseUrl}/api/admin/schema`);
+    assert.equal(schemaRes.status, 200);
+    const schemaData = (await schemaRes.json()) as {
+      summary: { core3nfCount: number; totalTables: number };
+      tables: Array<{ name: string }>;
+    };
+    assert.equal(schemaData.summary.core3nfCount, 21);
+    assert.equal(schemaData.summary.totalTables, 21);
 
-    const userForbidden = await fetch(`${baseUrl}/api/shipments`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', cookie: userCookie },
-      body: JSON.stringify({}),
-    });
-    assert.equal(userForbidden.status, 403);
+    const previewRes = await fetch(`${baseUrl}/api/admin/schema/shipment_records/preview?limit=5`);
+    assert.equal(previewRes.status, 200);
+    const previewData = (await previewRes.json()) as { totalRows: number; rows: unknown[] };
+    assert.equal(previewData.totalRows, 251);
+    assert.equal(previewData.rows.length, 5);
+    console.log('✓ Open access verified: /api/auth removed (404), /api/admin/schema returns 21 core 3NF tables');
 
-    const logoutRes = await fetch(`${baseUrl}/api/auth/logout`, {
-      method: 'POST',
-      headers: { cookie: userCookie },
-    });
-    assert.equal(logoutRes.status, 200);
-    console.log('✓ Auth register/logout + RBAC (401 unauth, 403 non-admin)');
-
-    // 12. Admin login + negative tariff rejection + FK 409 conflict + CRUD roundtrips + junction link/unlink
-    const adminLoginRes = await fetch(`${baseUrl}/api/auth/login`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ identifier: adminUsername, password: adminPassword }),
-    });
-    assert.equal(adminLoginRes.status, 200);
-    const adminCookie = extractCookie(adminLoginRes);
-
-    // Negative tariff must be rejected with 400
+    // 12. Direct CRUD roundtrips (no auth required) + negative tariff rejection + FK 409 conflict
     const negTariffRes = await fetch(`${baseUrl}/api/shipments`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json', cookie: adminCookie },
+      headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
         record_id: 'SR-NEG-TEST',
         carrier_id: 'C01',
@@ -226,15 +193,14 @@ async function runVerification(): Promise<void> {
     // FK conflict test
     const fkConflictRes = await fetch(`${baseUrl}/api/carriers/C01`, {
       method: 'DELETE',
-      headers: { cookie: adminCookie },
     });
     assert.equal(fkConflictRes.status, 409);
-    console.log('✓ Admin FK delete protection returned 409 FOREIGN_KEY_CONFLICT');
+    console.log('✓ FK delete protection returned 409 FOREIGN_KEY_CONFLICT');
 
     // Shipment CRUD roundtrip
     const createShipRes = await fetch(`${baseUrl}/api/shipments`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json', cookie: adminCookie },
+      headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
         record_id: 'SR-VERIFY-01',
         carrier_id: 'C01',
@@ -256,23 +222,22 @@ async function runVerification(): Promise<void> {
 
     const updateShipRes = await fetch(`${baseUrl}/api/shipments/SR-VERIFY-01`, {
       method: 'PUT',
-      headers: { 'content-type': 'application/json', cookie: adminCookie },
+      headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ tariff_idr_parsed: 5500 }),
     });
     assert.equal(updateShipRes.status, 200);
 
     const deleteShipRes = await fetch(`${baseUrl}/api/shipments/SR-VERIFY-01`, {
       method: 'DELETE',
-      headers: { cookie: adminCookie },
     });
     assert.equal(deleteShipRes.status, 200);
     createdShipmentId = null;
-    console.log('✓ Admin CRUD roundtrip on /api/shipments');
+    console.log('✓ Open CRUD roundtrip on /api/shipments');
 
     // Warehouse CRUD roundtrip
     const createWhRes = await fetch(`${baseUrl}/api/warehouses`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json', cookie: adminCookie },
+      headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
         warehouse_id: 'WH-TEST',
         facility_type: 'Bonded Warehouse',
@@ -288,18 +253,17 @@ async function runVerification(): Promise<void> {
 
     const updateWhRes = await fetch(`${baseUrl}/api/warehouses/WH-TEST`, {
       method: 'PUT',
-      headers: { 'content-type': 'application/json', cookie: adminCookie },
+      headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ condition: 'Excellent' }),
     });
     assert.equal(updateWhRes.status, 200);
 
     const deleteWhRes = await fetch(`${baseUrl}/api/warehouses/WH-TEST`, {
       method: 'DELETE',
-      headers: { cookie: adminCookie },
     });
     assert.equal(deleteWhRes.status, 200);
     createdWarehouseId = null;
-    console.log('✓ Admin CRUD roundtrip on /api/warehouses');
+    console.log('✓ Open CRUD roundtrip on /api/warehouses');
 
     // Transport mode junction link/unlink roundtrip (find one currently unlinked pair)
     const unlinkedRows = await queryRows<Array<RowDataPacket & { transport_mode: string; spec_id: string }>>(
@@ -318,7 +282,7 @@ async function runVerification(): Promise<void> {
         `${baseUrl}/api/references/transport-modes/${encodeURIComponent(transport_mode)}/equipment`,
         {
           method: 'POST',
-          headers: { 'content-type': 'application/json', cookie: adminCookie },
+          headers: { 'content-type': 'application/json' },
           body: JSON.stringify({ spec_id }),
         },
       );
@@ -329,12 +293,11 @@ async function runVerification(): Promise<void> {
         `${baseUrl}/api/references/transport-modes/${encodeURIComponent(transport_mode)}/equipment/${encodeURIComponent(spec_id)}`,
         {
           method: 'DELETE',
-          headers: { cookie: adminCookie },
         },
       );
       assert.equal(unlinkRes.status, 200);
       createdModeEqLink = null;
-      console.log(`✓ Admin junction roundtrip on transport_mode_equipment (${transport_mode} <-> ${spec_id})`);
+      console.log(`✓ Open junction roundtrip on transport_mode_equipment (${transport_mode} <-> ${spec_id})`);
     }
 
     console.log('\nALL LIVE API VERIFICATION & REGRESSION CHECKS PASSED!');
@@ -351,7 +314,6 @@ async function runVerification(): Promise<void> {
     if (createdWarehouseId) {
       await executeSql('DELETE FROM warehouses WHERE warehouse_id = ?', [createdWarehouseId]);
     }
-    await executeSql('DELETE FROM users WHERE username = ?', [testUsername]);
     server.close();
     await pool.end();
   }

@@ -2,9 +2,9 @@
 
 import React from 'react';
 import Link from 'next/link';
-import { usePathname, useRouter } from 'next/navigation';
-import { Box, Database, LogOut, Map, ShieldCheck, User } from 'lucide-react';
-import { useAuth } from '@/lib/authContext';
+import { usePathname } from 'next/navigation';
+import { Box, Database, Map } from 'lucide-react';
+import { useBackendStatus } from '@/lib/backendStatus';
 
 interface NavbarProps {
   visualizerHref?: string;
@@ -16,22 +16,19 @@ export default function Navbar({
   routeBackHref = '/',
 }: NavbarProps) {
   const pathname = usePathname();
-  const router = useRouter();
-  const { user, backendMode, logout } = useAuth();
+  const backendMode = useBackendStatus();
 
   const isMapActive = pathname === '/';
   const isVisualizerActive = pathname.startsWith('/cargo-visualizer');
   const isSchemaActive = pathname.startsWith('/admin/schema');
 
-  const handleLogout = async () => {
-    await logout();
-    router.replace('/login');
-  };
-
   return (
     <header className="relative z-40 flex h-14 shrink-0 items-center justify-between gap-2 border-b border-[#10233c] bg-[#183153] px-3 text-white sm:px-6">
       {/* Brand mark */}
-      <Link href="/" className="flex shrink-0 items-center gap-2 focus-visible:rounded-md sm:gap-2.5">
+      <Link
+        href="/"
+        className="flex shrink-0 items-center gap-2 rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white sm:gap-2.5"
+      >
         <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-[#c44d29] shadow-xs">
           <svg
             viewBox="0 0 24 24"
@@ -58,15 +55,15 @@ export default function Navbar({
         </div>
       </Link>
 
-      {/* Primary Workspace Navigation */}
+      {/* Primary Workspace Navigation — Open Access */}
       <nav aria-label="Navigasi utama" className="flex h-full shrink-0 items-center gap-0.5 sm:gap-2">
         <Link
           href={isVisualizerActive ? routeBackHref : '/'}
-          className={`relative flex h-full items-center gap-1.5 whitespace-nowrap px-2 text-xs font-medium transition-colors sm:gap-2 sm:px-4 sm:text-sm ${
+          className={`relative flex h-full items-center gap-1.5 whitespace-nowrap px-2.5 text-xs font-medium transition-colors sm:gap-2 sm:px-4 sm:text-sm ${
             isMapActive ? 'text-white' : 'text-[#b7c7d9] hover:text-white'
           }`}
         >
-          <Map className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+          <Map className="h-3.5 w-3.5 sm:h-4 sm:w-4" aria-hidden="true" />
           <span>Peta</span>
           <span className="hidden sm:inline">Rute</span>
           {isMapActive && (
@@ -76,11 +73,11 @@ export default function Navbar({
 
         <Link
           href={visualizerHref}
-          className={`relative flex h-full items-center gap-1.5 whitespace-nowrap px-2 text-xs font-medium transition-colors sm:gap-2 sm:px-4 sm:text-sm ${
+          className={`relative flex h-full items-center gap-1.5 whitespace-nowrap px-2.5 text-xs font-medium transition-colors sm:gap-2 sm:px-4 sm:text-sm ${
             isVisualizerActive ? 'text-white' : 'text-[#b7c7d9] hover:text-white'
           }`}
         >
-          <Box className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+          <Box className="h-3.5 w-3.5 sm:h-4 sm:w-4" aria-hidden="true" />
           <span className="hidden sm:inline">3D Cargo Visualizer</span>
           <span className="sm:hidden">3D Cargo</span>
           {isVisualizerActive && (
@@ -88,56 +85,35 @@ export default function Navbar({
           )}
         </Link>
 
-        {user?.role === 'admin' && (
-          <Link
-            href="/admin/schema"
-            className={`relative flex h-full items-center gap-1.5 whitespace-nowrap px-2 text-xs font-medium transition-colors sm:gap-2 sm:px-4 sm:text-sm ${
-              isSchemaActive ? 'text-white' : 'text-[#f4b084] hover:text-white'
-            }`}
-          >
-            <Database className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
-            <span className="hidden sm:inline">Schema Database</span>
-            <span className="sm:hidden">Schema</span>
-            {isSchemaActive && (
-              <span className="absolute inset-x-1.5 bottom-0 h-[3px] rounded-t-full bg-[#c44d29] sm:inset-x-2" />
-            )}
-          </Link>
-        )}
+        <Link
+          href="/admin/schema"
+          className={`relative flex h-full items-center gap-1.5 whitespace-nowrap px-2.5 text-xs font-medium transition-colors sm:gap-2 sm:px-4 sm:text-sm ${
+            isSchemaActive ? 'text-white' : 'text-[#b7c7d9] hover:text-white'
+          }`}
+        >
+          <Database className="h-3.5 w-3.5 sm:h-4 sm:w-4" aria-hidden="true" />
+          <span className="hidden sm:inline">Schema Database</span>
+          <span className="sm:hidden">Schema</span>
+          {isSchemaActive && (
+            <span className="absolute inset-x-1.5 bottom-0 h-[3px] rounded-t-full bg-[#c44d29] sm:inset-x-2" />
+          )}
+        </Link>
       </nav>
 
-      {/* Right Operational Context & Account */}
-      <div className="flex shrink-0 items-center gap-2">
+      {/* Right Operational Context */}
+      <div className="flex shrink-0 items-center">
         <span
           className="hidden items-center gap-1.5 rounded-md border border-white/15 bg-white/8 px-2.5 py-1 font-mono text-[11px] text-[#d6e1ec] lg:inline-flex"
           title="Status koneksi dataset"
         >
-          <Database className="h-3.5 w-3.5 text-[#58c4b6]" />
+          <span
+            className={`h-1.5 w-1.5 rounded-full ${
+              backendMode === 'api' ? 'bg-[#58c4b6]' : 'bg-[#d6e1ec]/70'
+            }`}
+            aria-hidden="true"
+          />
           <span>{backendMode === 'api' ? 'MySQL Live · 21 Tabel' : 'Snapshot Lokal · 21 Tabel'}</span>
         </span>
-
-        {user && (
-          <div className="flex items-center gap-1.5 rounded-md border border-white/20 bg-white/10 px-2 py-1 text-xs">
-            {user.role === 'admin' ? (
-              <ShieldCheck className="h-3.5 w-3.5 text-[#f4b084]" />
-            ) : (
-              <User className="h-3.5 w-3.5 text-[#58c4b6]" />
-            )}
-            <span className="font-semibold text-white">{user.username}</span>
-            <span className="hidden rounded bg-white/15 px-1.5 py-0.5 font-mono text-[10px] uppercase text-[#d6e1ec] sm:inline">
-              {user.role}
-            </span>
-          </div>
-        )}
-
-        <button
-          type="button"
-          onClick={handleLogout}
-          className="inline-flex items-center gap-1 rounded-md border border-white/20 bg-white/10 px-2 py-1.5 text-xs font-medium text-white transition hover:bg-[#c44d29] sm:px-2.5"
-          aria-label="Keluar dari akun"
-        >
-          <LogOut className="h-3.5 w-3.5" />
-          <span className="hidden sm:inline">Keluar</span>
-        </button>
       </div>
     </header>
   );

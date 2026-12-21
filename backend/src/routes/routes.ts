@@ -2,7 +2,6 @@ import { Router, type Request, type Response } from 'express';
 import type { RowDataPacket } from 'mysql2/promise';
 import { z } from 'zod';
 import { executeSql, queryRows, type SqlParam } from '../config/db.js';
-import { requireAdmin } from '../middleware/auth.js';
 import { AppError } from '../utils/errors.js';
 import { buildUpdateSet, getParamString, nullableString } from '../utils/validation.js';
 
@@ -157,7 +156,7 @@ router.get('/:routeId', async (req: Request, res: Response) => {
   res.json({ data: route });
 });
 
-router.post('/', requireAdmin, async (req: Request, res: Response) => {
+router.post('/', async (req: Request, res: Response) => {
   const payload = createRouteSchema.parse(req.body);
 
   await executeSql(
@@ -181,7 +180,7 @@ router.post('/', requireAdmin, async (req: Request, res: Response) => {
   res.status(201).json({ data: created });
 });
 
-router.put('/:routeId', requireAdmin, async (req: Request, res: Response) => {
+router.put('/:routeId', async (req: Request, res: Response) => {
   const routeId = getParamString(req.params.routeId);
   const payload = updateRouteSchema.parse(req.body);
 
@@ -202,7 +201,7 @@ router.put('/:routeId', requireAdmin, async (req: Request, res: Response) => {
   res.status(200).json({ data: updated });
 });
 
-router.delete('/:routeId', requireAdmin, async (req: Request, res: Response) => {
+router.delete('/:routeId', async (req: Request, res: Response) => {
   const routeId = getParamString(req.params.routeId);
   const result = await executeSql('DELETE FROM routes WHERE route_id = ?', [routeId]);
 

@@ -12,9 +12,6 @@ const envSchema = z.object({
   DB_USER: z.string().default('root'),
   DB_PASSWORD: z.string().default(''),
   DB_NAME: z.string().default('logistics_db'),
-  JWT_SECRET: z.string().min(16, 'JWT_SECRET must be at least 16 characters'),
-  JWT_EXPIRES_IN: z.string().default('7d'),
-  AUTH_COOKIE_NAME: z.string().default('logistics_token'),
 });
 
 const parsed = envSchema.safeParse(process.env);

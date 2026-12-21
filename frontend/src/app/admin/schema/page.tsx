@@ -9,11 +9,10 @@ import {
   KeyRound,
   Layers,
   Link2,
-  ShieldCheck,
   Table2,
 } from 'lucide-react';
 import Navbar from '@/components/Navbar';
-import { useAuth } from '@/lib/authContext';
+import { useBackendStatus } from '@/lib/backendStatus';
 import {
   FALLBACK_RELATIONSHIPS,
   FALLBACK_SCHEMA_TABLES,
@@ -23,19 +22,18 @@ import {
 } from '@/lib/schemaMetadata';
 import { DATA_UNAVAILABLE } from '@/lib/specHelpers';
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000';
+const API_BASE = process.env.NEXT_PUBLIC_API_URL?.trim() ?? '';
 
 interface ApiSchemaResponse {
   database: string;
   summary: {
     core3nfCount: number;
-    appAuthCount: number;
     totalTables: number;
   };
   tables: Array<{
     name: string;
-    group: 'core_3nf' | 'app_auth';
-    erdColumn: 'left' | 'middle' | 'right' | 'app';
+    group: 'core_3nf';
+    erdColumn: 'left' | 'middle' | 'right';
     erdOrder: number;
     description: string;
     rowCount: number;
@@ -52,7 +50,7 @@ interface PreviewState {
 }
 
 export default function AdminSchemaViewerPage() {
-  const { backendMode } = useAuth();
+  const backendMode = useBackendStatus();
   const [tables, setTables] = useState<SchemaTableMeta[]>(FALLBACK_SCHEMA_TABLES);
   const [relationships, setRelationships] = useState<SchemaRelationship[]>(FALLBACK_RELATIONSHIPS);
   const [selectedTableName, setSelectedTableName] = useState<string>('shipment_records');
@@ -73,7 +71,7 @@ export default function AdminSchemaViewerPage() {
     }
 
     let active = true;
-    fetch(`${API_BASE}/api/admin/schema`, { credentials: 'include' })
+    fetch(`${API_BASE}/api/admin/schema`)
       .then((res) => (res.ok ? res.json() : null))
       .then((json: ApiSchemaResponse | null) => {
         if (!active || !json?.tables) return;
@@ -105,7 +103,7 @@ export default function AdminSchemaViewerPage() {
     if (!selectedTable) return;
     if (backendMode !== 'api') {
       setPreview({
-        columns: selectedTable.columns.map((c) => c.name).filter((n) => !(selectedTable.name === 'users' && n === 'password_hash')),
+        columns: selectedTable.columns.map((c) => c.name),
         rows: selectedTable.sampleRows,
         totalRows: selectedTable.rowCount,
         loading: false,
@@ -115,9 +113,7 @@ export default function AdminSchemaViewerPage() {
 
     let active = true;
     setPreview((prev) => ({ ...prev, loading: true }));
-    fetch(`${API_BASE}/api/admin/schema/${encodeURIComponent(selectedTable.name)}/preview?limit=15`, {
-      credentials: 'include',
-    })
+    fetch(`${API_BASE}/api/admin/schema/${encodeURIComponent(selectedTable.name)}/preview?limit=15`)
       .then((res) => (res.ok ? res.json() : null))
       .then(
         (
@@ -198,13 +194,6 @@ export default function AdminSchemaViewerPage() {
         .sort((a, b) => a.erdOrder - b.erdOrder),
     [tables],
   );
-  const appTables = useMemo(
-    () =>
-      tables
-        .filter((t) => t.erdColumn === 'app')
-        .sort((a, b) => a.erdOrder - b.erdOrder),
-    [tables],
-  );
 
   const renderErdNode = (table: SchemaTableMeta) => {
     const isSelected = table.name === selectedTableName;
@@ -261,11 +250,11 @@ export default function AdminSchemaViewerPage() {
           <div>
             <div className="flex items-center gap-2">
               <span className="inline-flex items-center gap-1 rounded-md bg-[#183153] px-2 py-0.5 font-mono text-[11px] font-semibold text-white">
-                <ShieldCheck className="h-3.5 w-3.5 text-[#f4b084]" />
-                ADMIN · READ-ONLY
+                <Database className="h-3.5 w-3.5 text-[#58c4b6]" />
+                READ-ONLY · 3NF
               </span>
               <span className="rounded-md bg-[#edf8f2] px-2 py-0.5 font-mono text-[11px] font-semibold text-[#1f7a4c]">
-                21 Tabel Inti 3NF + 3 Tabel App/Auth
+                21 Tabel Inti 3NF
               </span>
             </div>
             <h1 className="mt-2 text-lg font-bold text-[#183153] sm:text-xl">
@@ -283,8 +272,7 @@ export default function AdminSchemaViewerPage() {
               {selectedTable?.name}
             </div>
             <div className="font-mono text-[11px] text-[#4e5d6c]">
-              {selectedTable?.group === 'core_3nf' ? 'Core 3NF' : 'App / Auth'} ·{' '}
-              {selectedTable?.rowCount} baris
+              Core 3NF · {selectedTable?.rowCount} baris
             </div>
           </div>
         </section>
@@ -325,18 +313,6 @@ export default function AdminSchemaViewerPage() {
                 <div className="space-y-2">{rightColTables.map(renderErdNode)}</div>
               </div>
             </div>
-
-            {/* Separate Block for App/Auth Tables */}
-            <div className="border-t border-[#ebe6da] pt-4">
-              <div className="mb-2 flex items-center justify-between">
-                <h3 className="flex items-center gap-1.5 text-xs font-bold text-[#183153]">
-                  <Database className="h-3.5 w-3.5 text-[#0e7490]" />
-                  Tabel Aplikasi &amp; Autentikasi Terpisah ({appTables.length}) —{' '}
-                  <code className="font-mono">schema_auth.sql</code>
-                </h3>
-              </div>
-              <div className="grid gap-2.5 sm:grid-cols-3">{appTables.map(renderErdNode)}</div>
-            </div>
           </section>
 
           {/* Right: Table Structure, Preview & Audit */}
@@ -348,7 +324,7 @@ export default function AdminSchemaViewerPage() {
                   <p className="text-[11px] text-[#b7c7d9]">{selectedTable?.description}</p>
                 </div>
                 <span className="rounded bg-white/15 px-2 py-0.5 font-mono text-[11px]">
-                  {selectedTable?.group === 'core_3nf' ? 'Core 3NF' : 'App/Auth'}
+                  Core 3NF
                 </span>
               </div>
             </div>
@@ -477,9 +453,6 @@ export default function AdminSchemaViewerPage() {
                     <span>
                       Menampilkan {preview.rows.length} dari {preview.totalRows} baris (read-only)
                     </span>
-                    {selectedTable?.name === 'users' && (
-                      <span className="font-mono text-[#925c08]">password_hash disembunyikan</span>
-                    )}
                   </div>
                   {preview.loading ? (
                     <div className="py-8 text-center text-[#505e6c]">Memuat preview data...</div>

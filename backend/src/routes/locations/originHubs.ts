@@ -2,7 +2,6 @@ import { Router, type Request, type Response } from 'express';
 import type { RowDataPacket } from 'mysql2/promise';
 import { z } from 'zod';
 import { executeSql, queryRows, type SqlParam } from '../../config/db.js';
-import { requireAdmin } from '../../middleware/auth.js';
 import { parseCoordinates } from '../../utils/coordinates.js';
 import { AppError } from '../../utils/errors.js';
 import {
@@ -239,7 +238,7 @@ router.get('/origin-hubs/:originUnlocode', async (req: Request, res: Response) =
   });
 });
 
-router.post('/origin-hubs', requireAdmin, async (req: Request, res: Response) => {
+router.post('/origin-hubs', async (req: Request, res: Response) => {
   const payload = createOriginHubSchema.parse(req.body);
 
   await executeSql(
@@ -254,7 +253,7 @@ router.post('/origin-hubs', requireAdmin, async (req: Request, res: Response) =>
   res.status(201).json({ data: created });
 });
 
-router.put('/origin-hubs/:originUnlocode', requireAdmin, async (req: Request, res: Response) => {
+router.put('/origin-hubs/:originUnlocode', async (req: Request, res: Response) => {
   const originUnlocode = getParamString(req.params.originUnlocode);
   const payload = updateOriginHubSchema.parse(req.body);
 
@@ -273,7 +272,7 @@ router.put('/origin-hubs/:originUnlocode', requireAdmin, async (req: Request, re
   res.status(200).json({ data: updated });
 });
 
-router.delete('/origin-hubs/:originUnlocode', requireAdmin, async (req: Request, res: Response) => {
+router.delete('/origin-hubs/:originUnlocode', async (req: Request, res: Response) => {
   const originUnlocode = getParamString(req.params.originUnlocode);
   const result = await executeSql(
     'DELETE FROM origin_hubs WHERE origin_unlocode = ?',
@@ -289,7 +288,6 @@ router.delete('/origin-hubs/:originUnlocode', requireAdmin, async (req: Request,
 
 router.post(
   '/origin-hubs/:originUnlocode/berths',
-  requireAdmin,
   async (req: Request, res: Response) => {
     const originUnlocode = getParamString(req.params.originUnlocode);
     const payload = createBerthSchema.parse(req.body);
@@ -354,7 +352,6 @@ router.post(
 
 router.delete(
   '/origin-hubs/:originUnlocode/berths/:berthSeq',
-  requireAdmin,
   async (req: Request, res: Response) => {
     const originUnlocode = getParamString(req.params.originUnlocode);
     const berthSeq = parseSeqParam(getParamString(req.params.berthSeq), 'berth_seq');
@@ -382,7 +379,6 @@ router.delete(
 
 router.post(
   '/origin-hubs/:originUnlocode/facilities',
-  requireAdmin,
   async (req: Request, res: Response) => {
     const originUnlocode = getParamString(req.params.originUnlocode);
     const payload = createFacilitySchema.parse(req.body);
@@ -438,7 +434,6 @@ router.post(
 
 router.delete(
   '/origin-hubs/:originUnlocode/facilities/:itemSeq',
-  requireAdmin,
   async (req: Request, res: Response) => {
     const originUnlocode = getParamString(req.params.originUnlocode);
     const itemSeq = parseSeqParam(getParamString(req.params.itemSeq), 'item_seq');

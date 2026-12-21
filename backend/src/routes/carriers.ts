@@ -2,7 +2,6 @@ import { Router, type Request, type Response } from 'express';
 import type { RowDataPacket } from 'mysql2/promise';
 import { z } from 'zod';
 import { executeSql, queryRows, type SqlParam } from '../config/db.js';
-import { requireAdmin } from '../middleware/auth.js';
 import { AppError } from '../utils/errors.js';
 import { buildUpdateSet, getParamString, nullableString } from '../utils/validation.js';
 
@@ -174,7 +173,7 @@ router.get('/:carrierId', async (req: Request, res: Response) => {
   });
 });
 
-router.post('/', requireAdmin, async (req: Request, res: Response) => {
+router.post('/', async (req: Request, res: Response) => {
   const payload = createCarrierSchema.parse(req.body);
 
   await executeSql(
@@ -200,7 +199,7 @@ router.post('/', requireAdmin, async (req: Request, res: Response) => {
   res.status(201).json({ data: created });
 });
 
-router.put('/:carrierId', requireAdmin, async (req: Request, res: Response) => {
+router.put('/:carrierId', async (req: Request, res: Response) => {
   const carrierId = getParamString(req.params.carrierId);
   const payload = updateCarrierSchema.parse(req.body);
 
@@ -222,7 +221,7 @@ router.put('/:carrierId', requireAdmin, async (req: Request, res: Response) => {
   res.status(200).json({ data: updated });
 });
 
-router.delete('/:carrierId', requireAdmin, async (req: Request, res: Response) => {
+router.delete('/:carrierId', async (req: Request, res: Response) => {
   const carrierId = getParamString(req.params.carrierId);
   const result = await executeSql('DELETE FROM carriers WHERE carrier_id = ?', [carrierId]);
 
@@ -233,7 +232,7 @@ router.delete('/:carrierId', requireAdmin, async (req: Request, res: Response) =
   res.status(200).json({ deleted: true, carrier_id: carrierId });
 });
 
-router.post('/:carrierId/partners', requireAdmin, async (req: Request, res: Response) => {
+router.post('/:carrierId/partners', async (req: Request, res: Response) => {
   const carrierId = getParamString(req.params.carrierId);
   const { partner_id } = linkPartnerSchema.parse(req.body);
 
@@ -255,7 +254,7 @@ router.post('/:carrierId/partners', requireAdmin, async (req: Request, res: Resp
   });
 });
 
-router.delete('/:carrierId/partners/:partnerId', requireAdmin, async (req: Request, res: Response) => {
+router.delete('/:carrierId/partners/:partnerId', async (req: Request, res: Response) => {
   const carrierId = getParamString(req.params.carrierId);
   const partnerId = getParamString(req.params.partnerId);
   const result = await executeSql(

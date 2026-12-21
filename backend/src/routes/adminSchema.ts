@@ -3,14 +3,12 @@ import type { RowDataPacket } from 'mysql2/promise';
 import { z } from 'zod';
 import { queryRows } from '../config/db.js';
 import { env } from '../config/env.js';
-import { requireAdmin } from '../middleware/auth.js';
 import { AppError } from '../utils/errors.js';
 
 const router = Router();
-router.use(requireAdmin);
 
-type SchemaGroup = 'core_3nf' | 'app_auth';
-type ErdColumnLayout = 'left' | 'middle' | 'right' | 'app';
+type SchemaGroup = 'core_3nf';
+type ErdColumnLayout = 'left' | 'middle' | 'right';
 
 interface AllowlistedTable {
   name: string;
@@ -47,11 +45,6 @@ const SCHEMA_TABLES: AllowlistedTable[] = [
   { name: 'destination_city_warehouses', group: 'core_3nf', erdColumn: 'right', erdOrder: 3, description: 'Relasi M:N tujuan & gudang' },
   { name: 'hub_berths', group: 'core_3nf', erdColumn: 'right', erdOrder: 4, description: 'Kapasitas dermaga hub asal' },
   { name: 'hub_facilities', group: 'core_3nf', erdColumn: 'right', erdOrder: 5, description: 'Fasilitas crane & alat hub asal' },
-
-  // App & Auth Tables (3)
-  { name: 'users', group: 'app_auth', erdColumn: 'app', erdOrder: 1, description: 'Akun autentikasi & peran RBAC' },
-  { name: 'saved_searches', group: 'app_auth', erdColumn: 'app', erdOrder: 2, description: 'Pencarian tersimpan per user' },
-  { name: 'calculation_history', group: 'app_auth', erdColumn: 'app', erdOrder: 3, description: 'Riwayat kalkulasi per user' },
 ];
 
 const TABLE_MAP = new Map(SCHEMA_TABLES.map((t) => [t.name, t]));
@@ -178,8 +171,7 @@ router.get('/', async (_req, res) => {
   res.status(200).json({
     database: env.DB_NAME,
     summary: {
-      core3nfCount: tables.filter((t) => t.group === 'core_3nf').length,
-      appAuthCount: tables.filter((t) => t.group === 'app_auth').length,
+      core3nfCount: tables.length,
       totalTables: tables.length,
     },
     tables,
@@ -196,15 +188,10 @@ router.get('/:tableName/preview', async (req, res) => {
 
   const { limit, offset } = previewQuerySchema.parse(req.query);
 
-  const selectColumns =
-    tableName === 'users'
-      ? 'user_id, username, email, role, created_at, updated_at'
-      : '*';
-
   const [countRows, rows] = await Promise.all([
     queryRows<TableCountRow[]>(`SELECT COUNT(*) AS cnt FROM \`${tableMeta.name}\``),
     queryRows<RowDataPacket[]>(
-      `SELECT ${selectColumns} FROM \`${tableMeta.name}\` LIMIT ${limit} OFFSET ${offset}`,
+      `SELECT * FROM \`${tableMeta.name}\` LIMIT ${limit} OFFSET ${offset}`,
     ),
   ]);
 
@@ -219,9 +206,7 @@ router.get('/:tableName/preview', async (req, res) => {
              ORDER BY ORDINAL_POSITION ASC`,
             [env.DB_NAME, tableMeta.name],
           )
-        )
-          .map((c) => c.COLUMN_NAME)
-          .filter((name) => !(tableName === 'users' && name === 'password_hash'));
+        ).map((c) => c.COLUMN_NAME);
 
   res.status(200).json({
     tableName: tableMeta.name,

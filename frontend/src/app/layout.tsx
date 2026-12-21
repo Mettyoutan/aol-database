@@ -1,8 +1,6 @@
 import type { Metadata } from 'next';
 import { Golos_Text, JetBrains_Mono } from 'next/font/google';
 import './globals.css';
-import { AuthProvider } from '@/lib/authContext';
-import AuthGate from '@/components/AuthGate';
 
 const golosText = Golos_Text({
   subsets: ['latin'],
@@ -32,9 +30,7 @@ export default function RootLayout({
   return (
     <html lang="id" className={`${golosText.variable} ${jetbrainsMono.variable}`}>
       <body className="min-h-screen bg-[#f8f6f1] text-[#182534] antialiased">
-        <AuthProvider>
-          <AuthGate>{children}</AuthGate>
-        </AuthProvider>
+        {children}
       </body>
     </html>
   );

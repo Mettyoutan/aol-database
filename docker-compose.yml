@@ -12,7 +12,6 @@ services:
       - aol_mysql_data:/var/lib/mysql
       - ./database/schema_mysql.sql:/docker-entrypoint-initdb.d/01-schema_mysql.sql:ro
       - ./database/seed_data.sql:/docker-entrypoint-initdb.d/02-seed_data.sql:ro
-      - ./database/schema_auth.sql:/docker-entrypoint-initdb.d/03-schema_auth.sql:ro
     healthcheck:
       test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
       interval: 5s

@@ -2,7 +2,6 @@ import { Router, type Request, type Response } from 'express';
 import type { RowDataPacket } from 'mysql2/promise';
 import { z } from 'zod';
 import { executeSql, queryRows, type SqlParam } from '../config/db.js';
-import { requireAdmin } from '../middleware/auth.js';
 import { AppError } from '../utils/errors.js';
 import { buildUpdateSet, getParamString, nullableString } from '../utils/validation.js';
 
@@ -192,7 +191,7 @@ router.get('/:warehouseId', async (req: Request, res: Response) => {
   });
 });
 
-router.post('/', requireAdmin, async (req: Request, res: Response) => {
+router.post('/', async (req: Request, res: Response) => {
   const payload = createWarehouseSchema.parse(req.body);
 
   await executeSql(
@@ -226,7 +225,7 @@ router.post('/', requireAdmin, async (req: Request, res: Response) => {
   res.status(201).json({ data: created });
 });
 
-router.put('/:warehouseId', requireAdmin, async (req: Request, res: Response) => {
+router.put('/:warehouseId', async (req: Request, res: Response) => {
   const warehouseId = getParamString(req.params.warehouseId);
   const payload = updateWarehouseSchema.parse(req.body);
 
@@ -255,7 +254,7 @@ router.put('/:warehouseId', requireAdmin, async (req: Request, res: Response) =>
   res.status(200).json({ data: updated });
 });
 
-router.delete('/:warehouseId', requireAdmin, async (req: Request, res: Response) => {
+router.delete('/:warehouseId', async (req: Request, res: Response) => {
   const warehouseId = getParamString(req.params.warehouseId);
   const result = await executeSql('DELETE FROM warehouses WHERE warehouse_id = ?', [warehouseId]);
 
@@ -266,7 +265,7 @@ router.delete('/:warehouseId', requireAdmin, async (req: Request, res: Response)
   res.status(200).json({ deleted: true, warehouse_id: warehouseId });
 });
 
-router.post('/:warehouseId/origin-hubs', requireAdmin, async (req: Request, res: Response) => {
+router.post('/:warehouseId/origin-hubs', async (req: Request, res: Response) => {
   const warehouseId = getParamString(req.params.warehouseId);
   const { origin_unlocode } = linkOriginHubSchema.parse(req.body);
 
@@ -290,7 +289,6 @@ router.post('/:warehouseId/origin-hubs', requireAdmin, async (req: Request, res:
 
 router.delete(
   '/:warehouseId/origin-hubs/:originUnlocode',
-  requireAdmin,
   async (req: Request, res: Response) => {
     const warehouseId = getParamString(req.params.warehouseId);
     const originUnlocode = getParamString(req.params.originUnlocode);
@@ -315,7 +313,7 @@ router.delete(
   },
 );
 
-router.post('/:warehouseId/destinations', requireAdmin, async (req: Request, res: Response) => {
+router.post('/:warehouseId/destinations', async (req: Request, res: Response) => {
   const warehouseId = getParamString(req.params.warehouseId);
   const { destination_city_raw } = linkDestinationSchema.parse(req.body);
 
@@ -339,7 +337,6 @@ router.post('/:warehouseId/destinations', requireAdmin, async (req: Request, res
 
 router.delete(
   '/:warehouseId/destinations/:destinationCityRaw',
-  requireAdmin,
   async (req: Request, res: Response) => {
     const warehouseId = getParamString(req.params.warehouseId);
     const destinationCityRaw = getParamString(req.params.destinationCityRaw);

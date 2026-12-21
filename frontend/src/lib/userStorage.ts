@@ -1,7 +1,3 @@
-import type { BackendMode } from '@/lib/authContext';
-
-const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000';
-
 export interface SavedSearchItem {
   search_id: number;
   label: string | null;
@@ -35,13 +31,8 @@ export interface CalculationHistoryItem {
   created_at: string;
 }
 
-function savedKey(username: string): string {
-  return `nusantara_saved_searches_${username}`;
-}
-
-function historyKey(username: string): string {
-  return `nusantara_calc_history_${username}`;
-}
+const SAVED_SEARCHES_KEY = 'nusantara_saved_searches_v1';
+const CALC_HISTORY_KEY = 'nusantara_calc_history_v1';
 
 function readLocalArray<T>(key: string): T[] {
   if (typeof window === 'undefined') return [];
@@ -60,26 +51,12 @@ function writeLocalArray<T>(key: string, items: T[]): void {
   try {
     window.localStorage.setItem(key, JSON.stringify(items));
   } catch {
-    // Ignore quota errors
+    // Ignore storage quota errors
   }
 }
 
-export async function fetchSavedSearches(
-  username: string,
-  backendMode: BackendMode,
-): Promise<SavedSearchItem[]> {
-  if (backendMode === 'api') {
-    try {
-      const res = await fetch(`${API_BASE}/api/user/saved-searches`, { credentials: 'include' });
-      if (res.ok) {
-        const json = (await res.json()) as { data: SavedSearchItem[] };
-        return json.data ?? [];
-      }
-    } catch {
-      // Fallback ke localStorage
-    }
-  }
-  return readLocalArray<SavedSearchItem>(savedKey(username));
+export function fetchSavedSearches(): SavedSearchItem[] {
+  return readLocalArray<SavedSearchItem>(SAVED_SEARCHES_KEY);
 }
 
 export interface CreateSavedSearchPayload {
@@ -96,29 +73,8 @@ export interface CreateSavedSearchPayload {
   carrierId?: string | null;
 }
 
-export async function createSavedSearch(
-  username: string,
-  backendMode: BackendMode,
-  payload: CreateSavedSearchPayload,
-): Promise<SavedSearchItem> {
-  if (backendMode === 'api') {
-    try {
-      const res = await fetch(`${API_BASE}/api/user/saved-searches`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify(payload),
-      });
-      if (res.ok) {
-        const json = (await res.json()) as { data: SavedSearchItem };
-        return json.data;
-      }
-    } catch {
-      // Fallback ke localStorage
-    }
-  }
-
-  const existing = readLocalArray<SavedSearchItem>(savedKey(username));
+export function createSavedSearch(payload: CreateSavedSearchPayload): SavedSearchItem {
+  const existing = readLocalArray<SavedSearchItem>(SAVED_SEARCHES_KEY);
   const item: SavedSearchItem = {
     search_id: Date.now(),
     label: payload.label ?? null,
@@ -134,49 +90,20 @@ export async function createSavedSearch(
     carrier_id: payload.carrierId ?? null,
     created_at: new Date().toISOString(),
   };
-  writeLocalArray(savedKey(username), [item, ...existing].slice(0, 30));
+  writeLocalArray(SAVED_SEARCHES_KEY, [item, ...existing].slice(0, 30));
   return item;
 }
 
-export async function deleteSavedSearch(
-  username: string,
-  backendMode: BackendMode,
-  searchId: number,
-): Promise<void> {
-  if (backendMode === 'api') {
-    try {
-      const res = await fetch(`${API_BASE}/api/user/saved-searches/${searchId}`, {
-        method: 'DELETE',
-        credentials: 'include',
-      });
-      if (res.ok) return;
-    } catch {
-      // Fallback ke localStorage
-    }
-  }
-  const existing = readLocalArray<SavedSearchItem>(savedKey(username));
+export function deleteSavedSearch(searchId: number): void {
+  const existing = readLocalArray<SavedSearchItem>(SAVED_SEARCHES_KEY);
   writeLocalArray(
-    savedKey(username),
+    SAVED_SEARCHES_KEY,
     existing.filter((item) => item.search_id !== searchId),
   );
 }
 
-export async function fetchCalculationHistory(
-  username: string,
-  backendMode: BackendMode,
-): Promise<CalculationHistoryItem[]> {
-  if (backendMode === 'api') {
-    try {
-      const res = await fetch(`${API_BASE}/api/user/history`, { credentials: 'include' });
-      if (res.ok) {
-        const json = (await res.json()) as { data: CalculationHistoryItem[] };
-        return json.data ?? [];
-      }
-    } catch {
-      // Fallback ke localStorage
-    }
-  }
-  return readLocalArray<CalculationHistoryItem>(historyKey(username));
+export function fetchCalculationHistory(): CalculationHistoryItem[] {
+  return readLocalArray<CalculationHistoryItem>(CALC_HISTORY_KEY);
 }
 
 export interface RecordHistoryPayload {
@@ -194,29 +121,8 @@ export interface RecordHistoryPayload {
   resultCount: number;
 }
 
-export async function recordCalculationHistory(
-  username: string,
-  backendMode: BackendMode,
-  payload: RecordHistoryPayload,
-): Promise<CalculationHistoryItem> {
-  if (backendMode === 'api') {
-    try {
-      const res = await fetch(`${API_BASE}/api/user/history`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify(payload),
-      });
-      if (res.ok) {
-        const json = (await res.json()) as { data: CalculationHistoryItem };
-        return json.data;
-      }
-    } catch {
-      // Fallback ke localStorage
-    }
-  }
-
-  const existing = readLocalArray<CalculationHistoryItem>(historyKey(username));
+export function recordCalculationHistory(payload: RecordHistoryPayload): CalculationHistoryItem {
+  const existing = readLocalArray<CalculationHistoryItem>(CALC_HISTORY_KEY);
   const item: CalculationHistoryItem = {
     history_id: Date.now(),
     origin_unlocode: payload.originUnlocode ?? null,
@@ -233,6 +139,6 @@ export async function recordCalculationHistory(
     result_count: payload.resultCount,
     created_at: new Date().toISOString(),
   };
-  writeLocalArray(historyKey(username), [item, ...existing].slice(0, 20));
+  writeLocalArray(CALC_HISTORY_KEY, [item, ...existing].slice(0, 20));
   return item;
 }

@@ -2,7 +2,6 @@ import { Router, type Request, type Response } from 'express';
 import type { RowDataPacket } from 'mysql2/promise';
 import { z } from 'zod';
 import { executeSql, queryRows, type SqlParam } from '../../config/db.js';
-import { requireAdmin } from '../../middleware/auth.js';
 import { parseCoordinates } from '../../utils/coordinates.js';
 import { AppError } from '../../utils/errors.js';
 import {
@@ -89,7 +88,7 @@ router.get('/hubs/:hubName', async (req: Request, res: Response) => {
   res.json({ data: hub });
 });
 
-router.post('/hubs', requireAdmin, async (req: Request, res: Response) => {
+router.post('/hubs', async (req: Request, res: Response) => {
   const payload = createHubSchema.parse(req.body);
 
   await executeSql(
@@ -110,7 +109,7 @@ router.post('/hubs', requireAdmin, async (req: Request, res: Response) => {
   res.status(201).json({ data: created });
 });
 
-router.put('/hubs/:hubName', requireAdmin, async (req: Request, res: Response) => {
+router.put('/hubs/:hubName', async (req: Request, res: Response) => {
   const hubName = getParamString(req.params.hubName);
   const payload = updateHubSchema.parse(req.body);
 
@@ -126,7 +125,7 @@ router.put('/hubs/:hubName', requireAdmin, async (req: Request, res: Response) =
   res.status(200).json({ data: updated });
 });
 
-router.delete('/hubs/:hubName', requireAdmin, async (req: Request, res: Response) => {
+router.delete('/hubs/:hubName', async (req: Request, res: Response) => {
   const hubName = getParamString(req.params.hubName);
   const result = await executeSql('DELETE FROM hubs WHERE hub_name = ?', [hubName]);
 

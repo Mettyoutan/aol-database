@@ -9,10 +9,11 @@ function attachConsoleGuards(page: Page) {
     if (msg.type() === 'error') {
       const text = msg.text();
       const loc = msg.location()?.url ?? '';
-      // Ignore optional localhost:4000 backend health probe or external optional OpenFreeMap tile enrichment
+      // Ignore optional backend API probes when backend is offline, or optional OpenFreeMap tile enrichment
       if (
         text.includes('localhost:4000') ||
         text.includes('ERR_CONNECTION_REFUSED') ||
+        loc.includes('/api/') ||
         loc.includes('openfreemap.org')
       ) {
         return;

@@ -34,7 +34,6 @@ import {
 import Navbar from '@/components/Navbar';
 import CompareModal from '@/components/CompareModal';
 import SavedHistoryDrawer from '@/components/SavedHistoryDrawer';
-import { useAuth } from '@/lib/authContext';
 import {
   ALLIANCE_PARTNERS,
   CARRIERS,
@@ -94,7 +93,6 @@ const NusantaraVectorMap = dynamic(
 const WEIGHT_PRESETS = [50, 100, 250, 500, 1000];
 
 function RouteDashboardInner() {
-  const { user, backendMode } = useAuth();
   const searchParams = useSearchParams();
   const initialOrigin = (searchParams.get('origin') ?? '').toUpperCase();
   const initialDest = searchParams.get('dest') ?? '';
@@ -189,22 +187,11 @@ function RouteDashboardInner() {
     [cargoType, commodityId],
   );
 
-  // Load saved searches & history when user changes
+  // Load saved searches & history from local browser storage
   useEffect(() => {
-    if (!user) return;
-    let active = true;
-    Promise.all([
-      fetchSavedSearches(user.username, backendMode),
-      fetchCalculationHistory(user.username, backendMode),
-    ]).then(([saved, hist]) => {
-      if (!active) return;
-      setSavedSearches(saved);
-      setHistoryItems(hist);
-    });
-    return () => {
-      active = false;
-    };
-  }, [user, backendMode]);
+    setSavedSearches(fetchSavedSearches());
+    setHistoryItems(fetchCalculationHistory());
+  }, []);
 
   // Close destination dropdown when clicking outside
   useEffect(() => {
@@ -356,7 +343,7 @@ function RouteDashboardInner() {
 
   // Record calculation history automatically (debounced & deduplicated)
   useEffect(() => {
-    if (!user || !routeActive || !isWeightValid || !parsedDims.valid || !activeRecord || !activeEstimate) {
+    if (!routeActive || !isWeightValid || !parsedDims.valid || !activeRecord || !activeEstimate) {
       return;
     }
     const sig = `${originCode}|${selectedDestinationCity}|${effectiveWeightKg}|${lengthDraft}|${widthDraft}|${heightDraft}|${cargoType}|${commodityId}|${activeRecord.recordId}`;
@@ -364,7 +351,7 @@ function RouteDashboardInner() {
 
     const timer = setTimeout(() => {
       lastHistorySigRef.current = sig;
-      recordCalculationHistory(user.username, backendMode, {
+      const saved = recordCalculationHistory({
         originUnlocode: originCode === 'ALL' ? null : originCode,
         destinationQuery: selectedDestinationCity,
         weightKg: effectiveWeightKg,
@@ -377,15 +364,12 @@ function RouteDashboardInner() {
         estimatedTariffIdr: activeEstimate.totalEstimateIdr,
         billableWeightKg: activeEstimate.billableWeightKg,
         resultCount: matchedRecords.length,
-      }).then((saved) => {
-        setHistoryItems((prev) => [saved, ...prev].slice(0, 20));
       });
+      setHistoryItems((prev) => [saved, ...prev].slice(0, 20));
     }, 850);
 
     return () => clearTimeout(timer);
   }, [
-    user,
-    backendMode,
     routeActive,
     isWeightValid,
     parsedDims.valid,
@@ -501,9 +485,9 @@ function RouteDashboardInner() {
     [compareIds],
   );
 
-  const handleSaveSearch = async () => {
-    if (!user || !selectedDestinationCity || !isWeightValid || !parsedDims.valid) return;
-    const saved = await createSavedSearch(user.username, backendMode, {
+  const handleSaveSearch = () => {
+    if (!selectedDestinationCity || !isWeightValid || !parsedDims.valid) return;
+    const saved = createSavedSearch({
       label: saveLabelDraft.trim() || null,
       originUnlocode: originCode === 'ALL' ? null : originCode || null,
       destinationQuery: selectedDestinationCity,
@@ -523,9 +507,8 @@ function RouteDashboardInner() {
     setTimeout(() => setSaveFeedback(null), 2500);
   };
 
-  const handleDeleteSaved = async (searchId: number) => {
-    if (!user) return;
-    await deleteSavedSearch(user.username, backendMode, searchId);
+  const handleDeleteSaved = (searchId: number) => {
+    deleteSavedSearch(searchId);
     setSavedSearches((prev) => prev.filter((s) => s.search_id !== searchId));
   };
 
