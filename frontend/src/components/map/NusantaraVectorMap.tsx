@@ -161,6 +161,29 @@ function renderMarkerInnerHtml(
   `;
 }
 
+function MapLegendItems() {
+  return (
+    <>
+      <span className="flex items-center gap-1.5">
+        <span className="h-2.5 w-2.5 rounded-full bg-[#183153] ring-2 ring-[#183153]/25" />
+        Hub Asal ({ORIGIN_HUBS.length})
+      </span>
+      <span className="flex items-center gap-1.5">
+        <span className="h-2.5 w-2.5 rotate-45 rounded-[2px] bg-[#0e7490]" />
+        Pelabuhan
+      </span>
+      <span className="flex items-center gap-1.5">
+        <span className="h-2.5 w-2.5 rounded-full bg-[#9e670b] ring-1 ring-[#183153]/30" />
+        Bandara
+      </span>
+      <span className="flex items-center gap-1.5">
+        <span className="h-2.5 w-2.5 rounded-full bg-[#c44d29]" />
+        Rute Aktif
+      </span>
+    </>
+  );
+}
+
 export default function NusantaraVectorMap({
   selectedOriginCode,
   selectedDestinationCity,
@@ -199,13 +222,11 @@ export default function NusantaraVectorMap({
   const [hoverTip, setHoverTip] = useState<HoverTipState | null>(null);
   const [overlay, setOverlay] = useState<ProjectedOverlay | null>(null);
 
-  const closeMobileControls = useCallback((restoreFocus: boolean) => {
+  const closeMobileControls = useCallback(() => {
     setMobileControlsOpen(false);
-    if (restoreFocus) {
-      requestAnimationFrame(() => {
-        mobileTriggerRef.current?.focus();
-      });
-    }
+    requestAnimationFrame(() => {
+      mobileTriggerRef.current?.focus();
+    });
   }, []);
 
   useEffect(() => {
@@ -213,7 +234,7 @@ export default function NusantaraVectorMap({
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
-        closeMobileControls(true);
+        closeMobileControls();
       }
     };
     const onPointerDown = (e: PointerEvent) => {
@@ -221,7 +242,7 @@ export default function NusantaraVectorMap({
         mobileControlsRef.current &&
         !mobileControlsRef.current.contains(e.target as Node)
       ) {
-        closeMobileControls(true);
+        closeMobileControls();
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -1167,7 +1188,7 @@ export default function NusantaraVectorMap({
               <span className="font-bold text-[#183153]">Tampilan Peta</span>
               <button
                 type="button"
-                onClick={() => closeMobileControls(true)}
+                onClick={closeMobileControls}
                 aria-label="Tutup pengaturan tampilan peta"
                 className="flex h-11 w-11 -mr-2 -my-2 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-[#182534]"
               >
@@ -1214,7 +1235,7 @@ export default function NusantaraVectorMap({
                 type="button"
                 onClick={() => {
                   fitNusantara(true);
-                  closeMobileControls(true);
+                  closeMobileControls();
                 }}
                 className="flex min-h-[44px] w-full items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 font-semibold text-[#183153] hover:bg-slate-50"
               >
@@ -1226,29 +1247,14 @@ export default function NusantaraVectorMap({
             <div className="mt-3 border-t border-slate-100 pt-2.5">
               <div className="mb-1.5 font-semibold text-[#183153]">Legenda Peta</div>
               <div className="grid grid-cols-2 gap-1.5 text-xs text-slate-600">
-                <span className="flex items-center gap-1.5">
-                  <span className="h-2.5 w-2.5 rounded-full bg-[#183153] ring-2 ring-[#183153]/25" />
-                  Hub Asal ({ORIGIN_HUBS.length})
-                </span>
-                <span className="flex items-center gap-1.5">
-                  <span className="h-2.5 w-2.5 rotate-45 rounded-[2px] bg-[#0e7490]" />
-                  Pelabuhan
-                </span>
-                <span className="flex items-center gap-1.5">
-                  <span className="h-2.5 w-2.5 rounded-full bg-[#9e670b]" />
-                  Bandara
-                </span>
-                <span className="flex items-center gap-1.5">
-                  <span className="h-2.5 w-2.5 rounded-full bg-[#c44d29]" />
-                  Rute Aktif
-                </span>
+                <MapLegendItems />
               </div>
             </div>
           </div>
         )}
 
         {/* Mobile Zoom Stack (>= 44x44px tap targets) */}
-        <div className="flex flex-col overflow-hidden rounded-xl border border-slate-200 bg-white/95 shadow-[0_4px_14px_rgba(15,23,42,0.12)] backdrop-blur-md">
+        <div className="flex flex-col overflow-hidden rounded-xl border border-slate-200 bg-white/95 shadow-[0_4px_14px_rgba(24,49,83,0.12)] backdrop-blur-md">
           <button
             type="button"
             onClick={handleZoomIn}
@@ -1272,22 +1278,7 @@ export default function NusantaraVectorMap({
       <div
         className={`pointer-events-none absolute bottom-8 z-20 hidden items-center gap-3 rounded-lg border border-slate-200/90 bg-white/95 px-3 py-1.5 text-xs font-medium text-slate-600 shadow-xs backdrop-blur-md transition-[right] duration-200 lg:flex ${toolbarRightClass}`}
       >
-        <span className="flex items-center gap-1.5">
-          <span className="h-2.5 w-2.5 rounded-full bg-[#183153] ring-2 ring-[#183153]/25" />
-          Hub Asal ({ORIGIN_HUBS.length})
-        </span>
-        <span className="flex items-center gap-1.5">
-          <span className="h-2.5 w-2.5 rotate-45 rounded-[2px] bg-[#0e7490]" />
-          Pelabuhan
-        </span>
-        <span className="flex items-center gap-1.5">
-          <span className="h-2.5 w-2.5 rounded-full bg-[#9e670b] ring-1 ring-[#183153]/30" />
-          Bandara
-        </span>
-        <span className="flex items-center gap-1.5">
-          <span className="h-2.5 w-2.5 rounded-full bg-[#c44d29]" />
-          Rute Aktif
-        </span>
+        <MapLegendItems />
       </div>
     </div>
   );

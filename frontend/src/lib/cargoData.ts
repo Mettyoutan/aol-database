@@ -246,9 +246,10 @@ export function buildCurvedRoutePoints(
 }
 
 // Optional live backend probe (gracefully falls back to built-in 21-table snapshot)
-const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000';
+const API_BASE = process.env.NEXT_PUBLIC_API_URL?.trim() ?? '';
 
 export async function checkBackendHealth(): Promise<'api' | 'snapshot'> {
+  if (!API_BASE) return 'snapshot';
   try {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), 1100);

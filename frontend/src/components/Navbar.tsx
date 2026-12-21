@@ -19,13 +19,11 @@ export default function Navbar({
   const popoverRef = useRef<HTMLDivElement | null>(null);
   const closeButtonRef = useRef<HTMLButtonElement | null>(null);
 
-  const closePopover = useCallback((restoreFocus: boolean) => {
+  const closePopover = useCallback(() => {
     setAdminInfoOpen(false);
-    if (restoreFocus) {
-      requestAnimationFrame(() => {
-        adminTriggerRef.current?.focus();
-      });
-    }
+    requestAnimationFrame(() => {
+      adminTriggerRef.current?.focus();
+    });
   }, []);
 
   useEffect(() => {
@@ -38,7 +36,7 @@ export default function Navbar({
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
-        closePopover(true);
+        closePopover();
       }
     };
 
@@ -50,7 +48,7 @@ export default function Navbar({
         adminTriggerRef.current &&
         !adminTriggerRef.current.contains(target)
       ) {
-        closePopover(true);
+        closePopover();
       }
     };
 
@@ -164,15 +162,15 @@ export default function Navbar({
             <button
               ref={closeButtonRef}
               type="button"
-              onClick={() => closePopover(true)}
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-[#182534]"
+              onClick={closePopover}
+              className="flex h-11 w-11 -mr-1.5 -mt-1.5 shrink-0 items-center justify-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-[#182534] sm:h-9 sm:w-9 sm:mr-0 sm:mt-0"
               aria-label="Tutup informasi akses admin"
             >
               <X className="h-4 w-4" />
             </button>
           </div>
           <p className="mt-2.5 text-xs leading-relaxed text-slate-600">
-            Pengelolaan data tarif, rute, ekspedisi, dan gudang dibatasi khusus untuk{' '}
+            Pengelolaan data tarif, rute, carrier, dan gudang dibatasi khusus untuk{' '}
             <strong className="font-semibold text-[#183153]">Akun Pengguna</strong> dengan peran{' '}
             <strong className="font-semibold text-[#183153]">Admin</strong>.
           </p>

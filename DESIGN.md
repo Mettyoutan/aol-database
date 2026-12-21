@@ -258,34 +258,34 @@ Warm maritime daylight neutrals carry an authoritative deep-indigo shell, a sing
 
 Nusantara Cargo operates across two complementary desktop-first, responsive layouts anchored by the shared 56px (`h-14`) top indigo navigation bar:
 
-- **Route Map Workspace (`/`):** Full-viewport height (`h-screen flex flex-col overflow-hidden`) where the MapLibre GL JS Pos Nusantara vector map (`isolate z-0`) fills 100% of the remaining height. On desktop/tablet (`sm+`), a single floating Route Planner panel (`z-30`, fixed `420px` width at `left-4 top-4`, `max-h-[calc(100%-2rem)]`) sits clear of the initial archipelago framing (`fitBounds` left padding `452px` so Sumatra through Papua is unobstructed). On mobile (`< 640px`), a compact top search header and 2-stage collapsible bottom sheet (`Lihat Peta` / `Lihat Tarif`) keep the map visible above the fold. When the user opens 21-table details, a `360px` slide-over drawer (`z-40`) docks at right `16px` (with a subtle modal backdrop on `< 1024px` to prevent panel overlap).
+- **Route Map Workspace (`/`):** Full-viewport height (`h-screen flex flex-col overflow-hidden`) where the Route Planner `<section>` precedes the MapLibre GL JS Pos Nusantara vector map (`isolate z-0`) in DOM order while visually floating at `z-30` (`420px` width at `left-4 top-4`, `max-h-[calc(100%-2rem)]`) clear of the initial archipelago framing (`fitBounds` left padding `452px`). On mobile (`< 640px`), a compact top search header and 2-stage collapsible bottom sheet (`Lihat Tarif` / `Buka Form`, with 1 drag handle + 1 close button) plus a labeled `Tampilan` map controls popover keep the map unobstructed. When the user opens 21-table details, a `380px` slide-over drawer (`z-40`) with a white Light SaaS header docks at right `16px` with click-outside backdrop dismissal and focus restoration.
 - **3D Cargo Visualizer (`/cargo-visualizer`):** Full-width route context ribbon followed by a `1440px` max-width 12-column grid (`gap-6`, `px-4 sm:px-6 py-5`). The left 8 columns hold the 3D WebGL stage (`440px` mobile / `500px` desktop height) with its 4-column physical telemetry strip underneath and a 2-column Incoterms + Cold-Chain reference row (`md:grid-cols-2`). The right 4 columns hold the 2-column equipment selector grid and the cargo manifest stepper list.
 - **Spacing Rhythm & Breakpoints:** Built on a 4px base unit (`4px`, `6px`, `8px`, `12px`, `16px`, `24px`) with panel sections padded at `16px` (`p-4`) and dense telemetry cells at `12px–14px`. Responsive shifts occur at `640px` (`sm`), `768px` (`md`), and `1024px` (`lg`).
 
 ## Elevation & Depth
 
-Pos Nusantara relies primarily on **flat 1px drafting hairlines** (`#dcd5c7`, `#ebe6da`) and subtle tonal fills (`#f8f6f1` → `#faf9f6` → `#ffffff`) rather than heavy drop shadows. Elevated shadows are tinted with Archipelago Indigo (`rgba(24, 49, 83, ...)`) and reserved strictly for overlays floating over the map canvas, popovers, or the 3D studio frame.
+Nusantara Cargo's Full Light SaaS chrome relies primarily on **crisp 1px cool-slate hairlines** (`#e2e8f0`, `#f1f5f9`) and translucent white surfaces (`bg-white/95 backdrop-blur-md`) over the ocean map rather than heavy drop shadows. Elevated shadows use soft slate/indigo tints (`rgba(24, 49, 83, ...)` / `rgba(15, 23, 42, ...)`) strictly for overlays floating above the map canvas, popovers, and the 3D studio frame.
 
 **Shadow Vocabulary:**
-- **Grounded Studio Frame** (`0 8px 24px rgba(24, 49, 83, 0.08)`): Soft lift separating the main 3D Cargo Visualizer stage card from the sea-salt page ground.
-- **Map Control Lift** (`0 4px 16px rgba(24, 49, 83, 0.12)`): Leaflet bottom-right zoom stack floating over map tiles.
-- **Floating Panel & Listbox** (`0 12px 32px rgba(24, 49, 83, 0.16)` / `0 10px 28px rgba(24, 49, 83, 0.16)`): Left floating Route Planner card and open destination autocomplete listbox over the live map.
-- **Drawer, Popover & Map Stamp** (`0 14px 36px rgba(24, 49, 83, 0.18)` / `0 14px 34px` / `0 6px 18px`): Right 21-table infrastructure drawer, Navbar Admin readiness popover, and midpoint corridor stamp over the route arc.
-- **Map Tooltip** (`0 8px 20px rgba(24, 49, 83, 0.25)`): High-contrast dark indigo Leaflet tooltip (`nc-map-tooltip`) and 3D hovered cargo unit tooltip.
+- **Grounded Studio Frame** (`0 8px 24px rgba(24, 49, 83, 0.08)`): Soft lift separating the main 3D Cargo Visualizer stage card from the Light SaaS `#f8fafc` ground.
+- **Map Control Lift** (`0 4px 16px rgba(15, 23, 42, 0.1)`): Floating top-right toolbar and zoom stack over the Pos Nusantara vector canvas.
+- **Floating Panel & Listbox** (`0 12px 32px rgba(15, 23, 42, 0.12)` / `0 12px 28px rgba(15, 23, 42, 0.14)`): Left floating Route Planner card and open destination autocomplete listbox.
+- **Drawer, Popover & Map Stamp** (`0 16px 40px rgba(24, 49, 83, 0.16)` / `0 14px 34px rgba(15, 23, 42, 0.14)` / `0 6px 18px rgba(15, 23, 42, 0.14)`): Right 21-table infrastructure drawer, Navbar Admin readiness popover, and midpoint corridor stamp over the route arc.
+- **Map Tooltip** (`0 8px 20px rgba(15, 23, 42, 0.16)`): Light SaaS translucent white hover/focus hub tooltip (`bg-white/98 border-slate-200`).
 
 ### Named Rules
-**The Centre-Rail Hairline Rule.** Inside floating panels and workspace cards, separate progressive sections with `1px` warm dividers (`#ebe6da` / `divide-y`) instead of nesting bordered cards inside bordered cards. Only the corridor KPI summary box and carrier comparison table frame receive an inner `1px` border.
+**The Centre-Rail Hairline Rule.** Inside floating panels and workspace cards, separate progressive sections with `1px` cool-slate dividers (`#f1f5f9` / `divide-slate-100`) instead of nesting bordered cards inside bordered cards. Only the carrier comparison table frame receives an inset `1px solid #e2e8f0` container.
 
 ## Shapes
 
-Corners follow a restrained mechanical hierarchy tuned for dense instruments:
-- **Outer Containers (`12px` radius):** Floating route panel, 21-table slide-over drawer, Admin popover, 3D stage frame, and visualizer sidebar cards.
-- **Controls & Inputs (`8px` radius):** Primary and secondary buttons, selects, combobox inputs, segmented control trays, equipment tiles, status badges, and map tooltips (`10px` on the Leaflet zoom control stack).
-- **Chips & Steppers (`6px` radius):** Quick origin hub buttons, weight preset chips, preset manifest pills, cargo quantity steppers, navbar badges, and map city endpoint tags.
-- **Inline Stamps & Badges (`4px` radius):** UN/LOCODE corridor stamps, semantic mode pills, route count indicators, and compatibility badges (`2px` on cargo type color swatches).
+Corners follow a restrained modern SaaS hierarchy tuned for dense instruments:
+- **Outer Floating Panels & Drawers (`16px` / `rounded-2xl`):** Floating Route Planner card, 21-table slide-over drawer, and mobile bottom sheet/peek cards.
+- **Controls, Inputs & Cards (`12px` / `rounded-xl`):** Primary and secondary buttons, combobox inputs, segmented control trays, Admin popover, map toolbars, and visualizer panel cards.
+- **Chips, Pills & Steppers (`8px` / `rounded-lg`):** Segmented active pills, weight preset chips, popular destination chips, cargo quantity steppers, and navbar Admin trigger.
+- **Inline Stamps & Badges (`4px–6px`):** UN/LOCODE corridor stamps, semantic mode pills, route count indicators, and compatibility badges.
 - **Indicators (`9999px` full pill):** Hub map pins, progress bar tracks/fills, center-of-gravity slider marker, and 6px custom scrollbars.
 
-Borders are universally crisp `1px` solid hairlines (`#dcd5c7` outer, `#ebe6da` inner), stepping up to `1.5px` solid `#183153` on the map midpoint corridor stamp and `2px` solid `#c44d29` (`outline-offset: 2px`) on `:focus-visible` keyboard focus rings.
+Borders are universally crisp `1px` solid hairlines (`#e2e8f0` outer, `#f1f5f9` inner), with a unified calm `:focus-visible` keyboard focus ring (`2px solid #183153`, `outline-offset: 2px`) across all interactive elements.
 
 ## Components
 
@@ -299,50 +299,35 @@ The single warm terracotta action propelling the user from route evaluation into
 - **States:** Hover deepens to Kiln Terracotta (`#a93f1f`); keyboard focus shows `2px solid #c44d29` outline offset `2px`.
 
 ### Secondary Framed Button (`button-secondary`)
-Calm parchment controls for opening the 21-table infrastructure drawer or returning from `/cargo-visualizer` to the map.
-- **Anatomy:** `8px` radius, `8px 12px` padding, Sea-Salt Ground (`#f8f6f1`) fill, `1px` warm border (`#d6cfc2` / `#dcd5c7`), Archipelago Indigo (`#183153`) 12px semibold text.
+Calm Light SaaS controls for opening the 21-table infrastructure drawer, editing an active corridor (`Ubah`), or returning from `/cargo-visualizer` to the map.
+- **Anatomy:** `12px` (`rounded-xl`) or `8px` radius, `bg-slate-50`, `1px` cool-slate border (`border-slate-200`), Archipelago Indigo (`#183153`) `12px` semibold text.
 - **States:** Hover shifts fill to `#ffffff` and border to `#183153`.
 
-### Origin Select & Destination Combobox (`input-field`)
-Anchored drafting inputs with leading Lucide icons (`16px`) and full keyboard accessibility.
-- **Anatomy:** `8px` radius, `8px 32px 8px 36px` padding, Card Trough (`#faf9f6`) background, `1px` warm border, 14px medium Harbor Slate (`#182534`) text. Destination combobox implements `role="combobox"` + `role="listbox"` with `ArrowDown`, `ArrowUp`, `Enter`, and `Escape` handling.
-- **States:** Focus switches fill to `#ffffff` and border to `#183153` (origin) or `#c44d29` (destination); active listbox option highlights with Kraft Sand (`#f1ede4`).
-
-### Quick Origin Hub & Weight Preset Chips (`chip-origin`)
-Compact single-tap selectors for the 4 dataset origin hubs (`Jakarta`, `Bandung`, `Surabaya`, `Malang`) and cargo weight presets (`50 kg`–`1 ton`).
-- **Anatomy:** `6px` radius, `4px 8px` padding, `11px` semibold text (`Golos Text` for hubs, `JetBrains Mono tabular-nums` for weights), resting Sea-Salt Ground (`#f8f6f1`) with `1px` hairline border.
-- **States:** Hover borders accent to `#c44d29` (hubs) or `#183153` (weights); active state inverts to solid Archipelago Indigo (`#183153`) with `#ffffff` text.
-
-### Semantic Transport Mode Badges (`badge-mode-*`)
-Color-coded inline pills communicating freight mode at a glance inside carrier rows and visualizer headers.
-- **Anatomy:** `4px` radius, `2px 6px` padding, `10px–11px` semibold label. Uses paired WCAG AA tint and ink tokens: Sea (`#ecf7fa` / `#0e7490`), Land (`#edf8f2` / `#1f7a4c`), Air (`#fdf6e7` / `#925c08`), Multimodal (`#f5f0fd` / `#6d28d9`).
-
-### Corridor Stamp (`corridor-stamp`) — Signature Component
-Pos Nusantara's postal-dispatch emblem pairing origin UN/LOCODE with destination hub code both in the route summary panel and floating over the active map arc.
-- **Anatomy:** Panel variant uses `4px` radius, `2px 8px` padding, `1px solid #183153`, `#f8f6f1` fill, `JetBrains Mono` 12px bold with `#c44d29` origin code and `#183153` arrow/destination. Map midpoint variant uses `8px` radius, `5px 10px` padding, `1.5px solid #183153`, `#ffffff` fill, `11px` bold mono, plus a `1px` vertical `#dcd5c7` divider before the mode-colored distance readout.
+### 4-Hub Segmented Control & Destination Combobox (`input-field`)
+Single-click origin selection paired with an island-grouped, blur-validated destination combobox.
+- **4-Hub Segmented Control:** Cool-slate tray (`bg-slate-100 p-1 rounded-xl`) holding the 4 dataset Origin Hubs (`Jakarta`, `Bandung`, `Surabaya`, `Malang`) with an elevated white active pill (`bg-white text-[#183153] shadow-xs`) and a 1-line `<UN/LOCODE> — <Hub Name>` subtitle underneath. No duplicate native `<select>`.
+- **Destination Combobox:** `12px` radius, `bg-slate-50`, `1px` `border-slate-200`, `role="combobox"` + island-grouped `role="listbox"` with `ArrowDown`, `ArrowUp`, `Enter`, `Escape`, `/` global shortcut, and `onBlur` exact case-insensitive auto-commit or inline `#b32d14` validation alert.
 
 ### Fixed-Column Carrier Comparison Table (`carrier-row`) — Signature Component
-A split-flap inspired 4-column schedule (`grid-template-columns: minmax(0, 1.25fr) 76px 68px 94px`) eliminating horizontal card clutter while keeping Rupiah totals vertically scannable.
-- **Anatomy:** Outer `8px` radius frame (`1px solid #dcd5c7`) on `#ffffff`, topped by a `#f8f6f1` header strip (`10px` bold uppercase `CARRIER / MODA / HARI / TOTAL`) and rows separated by `1px solid #ebe6da` dividers with `10px 12px` padding.
-- **States:** Hover washes row with `#f8f6f1`; active selection applies Terracotta Wash (`#fef6f3`) with an inset `1px` Pos Terracotta ring (`inset 0 0 0 1px #c44d29`).
+An accessible `role="radiogroup"` schedule framed inside an inset `rounded-xl border border-slate-200 bg-white overflow-hidden` container (`grid-template-columns: minmax(0, 1fr) 82px 68px 90px` on `sm+`, 2-row stacked on mobile `< 640px`).
+- **Anatomy:** Topped by a `bg-slate-50` header strip (`Carrier / Moda / Waktu / Total`) and rows (`role="radio"`, natural Bahasa Indonesia `aria-label`, `ArrowUp`/`ArrowDown` navigation) separated by `1px` `divide-slate-100`.
+- **States:** Selected row uses a `3px` left Pos Terracotta accent bar (`border-l-[3px] border-l-[#c44d29]`) with `#fef6f3` wash; top-ranked row displays a `Termurah` or `Tercepat` micro-badge.
 
 ### Segmented Control (`segmented-control`)
-Inline mechanical switchers for carrier sorting (`Termurah` / `Tercepat`), 3D camera angles (`Isometrik`, `Samping`, `Atas`, `Pintu`), and container shell view (`Cutaway`, `X-Ray`, `Tertutup`).
-- **Anatomy:** `8px` radius white tray (`1px solid #dcd5c7`, `2px` inner padding) holding `6px` radius buttons (`11px–12px` medium/semibold).
-- **States:** Active pill fills with `#183153` (sort/camera) or `#c44d29` (shell mode) and `#ffffff` text.
+Inline switchers for carrier sorting (`Termurah` / `Tercepat`), 3D camera angles, and container shell view inside a `bg-slate-200/75 p-0.5 rounded-lg` tray with an elevated white active pill (`bg-white text-[#183153] shadow-xs`).
 
 ## Do's and Don'ts
 
 ### Do:
-- **Do** keep the MapLibre GL JS Pos Nusantara daylight vector canvas full-bleed on `/` (with bundled offline-safe Indonesia GeoJSON coastlines) and reveal route telemetry, weight controls, and carrier options progressively only after origin and destination are filled.
-- **Do** format every Rupiah amount, per-kg tariff, distance (`km`), weight (`kg`), lead time, and container dimension in `JetBrains Mono` with `tabular-nums` so numbers never jitter during live slider or stepper interaction.
+- **Do** keep the MapLibre GL JS Pos Nusantara daylight vector canvas full-bleed on `/` (with bundled offline-safe Indonesia GeoJSON coastlines) and never alter its cartography, island/ocean colors, maritime strait geometry, or WebGL air arc shaders.
+- **Do** format every Rupiah amount, per-kg tariff, distance (`km`), weight (`kg`), lead time (`5–7 hari` via `formatLeadTime`), and container dimension in `JetBrains Mono` with `tabular-nums`.
 - **Do** use the exact WCAG AA semantic mode pairs (`#0e7490` on `#ecf7fa`, `#1f7a4c` on `#edf8f2`, `#925c08` on `#fdf6e7`, `#6d28d9` on `#f5f0fd`) across badges, route polylines, and context ribbons.
-- **Do** separate sibling sections inside floating panels with `1px` Warm Dividers (`#ebe6da`) and reserve indigo-tinted shadows (`rgba(24, 49, 83, 0.08–0.25)`) strictly for floating overlays and the 3D stage frame.
-- **Do** honor `prefers-reduced-motion: reduce` by disabling the animated dashed route flow (`nc-animated-route`).
+- **Do** separate sibling sections inside floating panels with `1px` `slate-100` dividers and keep helper/KPI captions at `>= 12px` (`text-xs`).
+- **Do** honor `prefers-reduced-motion: reduce` across map camera transitions, GPU route shader pulse, and CSS transitions.
 
 ### Don't:
-- **Don't** replace the main 2D interactive Indonesia map with a decorative 3D globe or dark-mode cyber-command canvas; reserve 3D WebGL strictly for accurate physical cargo simulation on `/cargo-visualizer`.
-- **Don't** stack multiple solid Pos Terracotta (`#c44d29`) buttons in the same view or use terracotta for inactive/neutral controls; keep structural controls in Archipelago Indigo (`#183153`) and Sea-Salt Ground (`#f8f6f1`).
-- **Don't** use Runway Gold (`#c88a1b`) for small badge text on light backgrounds; use Amber Ochre (`#925c08`) for text/badges and reserve `#c88a1b` strictly for airport map pin markers.
+- **Don't** replace the main interactive Indonesia map with a decorative 3D globe or dark-mode cyber-command canvas; reserve physical 3D cargo geometry strictly for `/cargo-visualizer`.
+- **Don't** stack multiple solid Pos Terracotta (`#c44d29`) buttons in the same view or use warm layered beige/kraft chrome on floating Light SaaS panels.
+- **Don't** use Runway Gold (`#c88a1b`) for small badge text on light backgrounds; use Amber Ochre (`#925c08`) for text/badges and reserve `#9e670b` for airport map pin markers.
 - **Don't** nest bordered cards inside the floating route panel or add decorative uppercase eyebrows/kickers above panel headings.
 - **Don't** fabricate real-time traffic, per-km road tolls, or non-dataset SLA claims in UI labels; always show the transparent `tarif/kg × max(berat, min_weight)` formula and nearest origin hub mapping.

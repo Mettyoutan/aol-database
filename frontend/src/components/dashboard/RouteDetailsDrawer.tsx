@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
 import Link from 'next/link';
 import {
   Anchor,
@@ -15,13 +15,14 @@ import {
   X,
 } from 'lucide-react';
 import {
+  ALLIANCE_PARTNERS,
+  COLD_CHAIN_COMMODITIES,
   COUNTRY_LPI,
+  EQUIPMENT_SPECS,
+  INCOTERMS,
   formatLeadTime,
-  type AlliancePartner,
-  type Carrier,
-  type ColdChainCommodity,
-  type EquipmentSpec,
-  type Incoterm,
+  getCarrierById,
+  getWarehousesForShipment,
   type OriginHub,
   type ShipmentRecord,
   type Warehouse,
@@ -32,18 +33,44 @@ export interface RouteDetailsDrawerProps {
   onClose: () => void;
   record: ShipmentRecord;
   originHub: OriginHub;
-  carrier: Carrier | null;
-  alliances: AlliancePartner[];
-  warehouses: {
-    originWarehouses: Warehouse[];
-    destinationWarehouses: Warehouse[];
-  } | null;
-  compatibleEquipment: EquipmentSpec[];
-  compatibleIncoterms: Incoterm[];
-  compatibleColdChain: ColdChainCommodity[];
   weightKg: number;
   distanceKm: number | null;
   dataSource: 'api' | 'snapshot';
+}
+
+function WarehouseListSection({
+  title,
+  emptyText,
+  items,
+}: {
+  title: string;
+  emptyText: string;
+  items: Warehouse[];
+}) {
+  return (
+    <div>
+      <h3 className="text-xs font-semibold text-[#183153]">{title}</h3>
+      {items.length === 0 ? (
+        <p className="mt-1 text-xs text-slate-600">{emptyText}</p>
+      ) : (
+        <div className="mt-1.5 space-y-1.5">
+          {items.map((wh) => (
+            <div key={wh.warehouseId} className="rounded-lg bg-slate-50 px-3 py-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-semibold text-[#182534]">{wh.warehouseName}</span>
+                <span className="shrink-0 rounded bg-slate-200/80 px-1.5 py-0.5 font-mono text-xs font-semibold text-[#183153]">
+                  {wh.city}
+                </span>
+              </div>
+              <div className="mt-0.5 text-xs text-slate-600">
+                {wh.warehouseType} · {wh.capacityNote}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
 }
 
 export default function RouteDetailsDrawer({
@@ -51,17 +78,33 @@ export default function RouteDetailsDrawer({
   onClose,
   record,
   originHub,
-  carrier,
-  alliances,
-  warehouses,
-  compatibleEquipment,
-  compatibleIncoterms,
-  compatibleColdChain,
   weightKg,
   distanceKm,
   dataSource,
 }: RouteDetailsDrawerProps) {
   const closeButtonRef = useRef<HTMLButtonElement | null>(null);
+
+  const carrier = useMemo(() => getCarrierById(record.carrierId) ?? null, [record.carrierId]);
+  const warehouses = useMemo(() => getWarehousesForShipment(record), [record]);
+  const alliances = useMemo(
+    () =>
+      carrier
+        ? ALLIANCE_PARTNERS.filter((a) => carrier.alliancePartnerIds.includes(a.partnerId))
+        : [],
+    [carrier],
+  );
+  const compatibleEquipment = useMemo(
+    () => EQUIPMENT_SPECS.filter((e) => e.compatibleModes.includes(record.transportMode)),
+    [record.transportMode],
+  );
+  const compatibleIncoterms = useMemo(
+    () => INCOTERMS.filter((i) => i.compatibleModes.includes(record.transportMode)),
+    [record.transportMode],
+  );
+  const compatibleColdChain = useMemo(
+    () => COLD_CHAIN_COMMODITIES.filter((c) => c.compatibleModes.includes(record.transportMode)),
+    [record.transportMode],
+  );
 
   useEffect(() => {
     if (!open) return;
@@ -83,22 +126,24 @@ export default function RouteDetailsDrawer({
 
   return (
     <>
-      {/* Backdrop on mobile & tablet (< 1024px) */}
+      {/* Click-outside backdrop across viewports for reliable backdrop dismissal + focus restore */}
       <div
         onClick={onClose}
         aria-hidden="true"
-        className="absolute inset-0 z-40 bg-slate-900/25 backdrop-blur-[1px] lg:hidden"
+        className="absolute inset-0 z-40 bg-slate-900/25 backdrop-blur-[1px] lg:bg-slate-900/10 lg:backdrop-blur-none"
       />
       <aside
         role="dialog"
         aria-modal="false"
         aria-label="Detail Infrastruktur dan Standar 21 Tabel"
-        className="absolute bottom-3 right-3 top-3 z-40 flex w-[380px] max-w-[calc(100%-1.5rem)] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white/98 shadow-[0_16px_40px_rgba(15,23,42,0.16)] backdrop-blur-md sm:bottom-4 sm:right-4 sm:top-4"
+        className="absolute bottom-3 right-3 top-3 z-40 flex w-[380px] max-w-[calc(100%-1.5rem)] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white/98 shadow-[0_16px_40px_rgba(24,49,83,0.16)] backdrop-blur-md sm:bottom-4 sm:right-4 sm:top-4"
       >
         {/* Light SaaS White Drawer Header */}
         <div className="flex shrink-0 items-start justify-between gap-2 border-b border-slate-200 bg-white px-4 py-3.5">
           <div className="min-w-0">
-            <h2 className="text-sm font-bold text-[#183153]">Detail Rute &amp; Referensi 21 Tabel</h2>
+            <h2 className="text-sm font-bold text-[#183153]">
+              Detail Rute &amp; Referensi 21 Tabel
+            </h2>
             <p className="mt-0.5 truncate font-mono text-xs text-slate-600 tabular-nums">
               {record.recordId} · {record.routeId} · {record.transportMode}
             </p>
@@ -202,69 +247,24 @@ export default function RouteDetailsDrawer({
           </div>
 
           {/* Split Warehouses: Gudang Asal & Gudang Tujuan */}
-          {warehouses && (
-            <div className="space-y-3 p-4">
-              <div className="flex items-center gap-1.5 text-xs font-bold text-[#183153]">
-                <WarehouseIcon className="h-4 w-4 text-[#1f7a4c]" aria-hidden="true" />
-                Jaringan Gudang Terkait
-              </div>
-
-              <div>
-                <h3 className="text-xs font-semibold text-[#183153]">
-                  Gudang Asal ({originHub.originCity})
-                </h3>
-                {warehouses.originWarehouses.length === 0 ? (
-                  <p className="mt-1 text-xs text-slate-600">
-                    Belum ada data gudang asal terhubung untuk hub ini.
-                  </p>
-                ) : (
-                  <div className="mt-1.5 space-y-1.5">
-                    {warehouses.originWarehouses.map((wh) => (
-                      <div key={wh.warehouseId} className="rounded-lg bg-slate-50 px-3 py-2">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-semibold text-[#182534]">{wh.warehouseName}</span>
-                          <span className="shrink-0 rounded bg-slate-200/80 px-1.5 py-0.5 font-mono text-xs font-semibold text-[#183153]">
-                            {wh.city}
-                          </span>
-                        </div>
-                        <div className="mt-0.5 text-xs text-slate-600">
-                          {wh.warehouseType} · {wh.capacityNote}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              <div>
-                <h3 className="text-xs font-semibold text-[#183153]">
-                  Gudang Tujuan ({record.destinationCityRaw})
-                </h3>
-                {warehouses.destinationWarehouses.length === 0 ? (
-                  <p className="mt-1 text-xs text-slate-600">
-                    Belum ada catatan gudang khusus di {record.destinationCityRaw} pada snapshot
-                    dataset ini.
-                  </p>
-                ) : (
-                  <div className="mt-1.5 space-y-1.5">
-                    {warehouses.destinationWarehouses.map((wh) => (
-                      <div key={wh.warehouseId} className="rounded-lg bg-slate-50 px-3 py-2">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-semibold text-[#182534]">{wh.warehouseName}</span>
-                          <span className="shrink-0 rounded bg-slate-200/80 px-1.5 py-0.5 font-mono text-xs font-semibold text-[#183153]">
-                            {wh.city}
-                          </span>
-                        </div>
-                        <div className="mt-0.5 text-xs text-slate-600">
-                          {wh.warehouseType} · {wh.capacityNote}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
+          <div className="space-y-3 p-4">
+            <div className="flex items-center gap-1.5 text-xs font-bold text-[#183153]">
+              <WarehouseIcon className="h-4 w-4 text-[#1f7a4c]" aria-hidden="true" />
+              Jaringan Gudang Terkait
             </div>
-          )}
+
+            <WarehouseListSection
+              title={`Gudang Asal (${originHub.originCity})`}
+              emptyText="Belum ada data gudang asal terhubung untuk hub ini."
+              items={warehouses.originWarehouses}
+            />
+
+            <WarehouseListSection
+              title={`Gudang Tujuan (${record.destinationCityRaw})`}
+              emptyText={`Belum ada catatan gudang khusus di ${record.destinationCityRaw} pada snapshot dataset ini.`}
+              items={warehouses.destinationWarehouses}
+            />
+          </div>
 
           {/* Compatible Equipment Specs (Clickable Deep-Links), Incoterms & Cold-Chain */}
           <div className="p-4">
@@ -281,10 +281,11 @@ export default function RouteDetailsDrawer({
                 <Link
                   key={eq.specId}
                   href={`/cargo-visualizer?record=${encodeURIComponent(record.recordId)}&weight=${weightKg}&spec=${encodeURIComponent(eq.specId)}`}
-                  className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-[#183153] transition hover:border-[#c44d29] hover:bg-[#fef6f3] hover:text-[#b34220]"
+                  className="inline-flex min-h-[44px] items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-[#183153] transition hover:border-[#c44d29] hover:bg-[#fef6f3] hover:text-[#b34220] sm:min-h-[36px] sm:px-2.5"
                 >
                   <span>
-                    {eq.equipmentType} ({eq.capacityM3} m³)
+                    {eq.equipmentType} (
+                    <span className="font-mono tabular-nums">{eq.capacityM3} m³</span>)
                   </span>
                   <ArrowUpRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 </Link>
@@ -315,9 +316,13 @@ export default function RouteDetailsDrawer({
                 <Snowflake className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
                 <span>
                   Rantai Dingin:{' '}
-                  {compatibleColdChain
-                    .map((c) => `${c.commodityName} (${c.tempRange})`)
-                    .join(', ')}
+                  {compatibleColdChain.map((c, idx) => (
+                    <React.Fragment key={c.commodityId}>
+                      {idx > 0 && ', '}
+                      {c.commodityName} (
+                      <span className="font-mono tabular-nums">{c.tempRange}</span>)
+                    </React.Fragment>
+                  ))}
                 </span>
               </div>
             )}
@@ -370,9 +375,7 @@ export default function RouteDetailsDrawer({
             <Database className="h-3.5 w-3.5 text-[#0e7490]" aria-hidden="true" />
             21 Tabel 3NF
           </span>
-          <span>
-            {dataSource === 'api' ? 'Express API aktif' : 'Snapshot dataset lokal'}
-          </span>
+          <span>{dataSource === 'api' ? 'Express API aktif' : 'Snapshot dataset lokal'}</span>
         </div>
       </aside>
     </>

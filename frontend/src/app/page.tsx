@@ -21,11 +21,7 @@ import {
 import Navbar from '@/components/Navbar';
 import RouteDetailsDrawer from '@/components/dashboard/RouteDetailsDrawer';
 import {
-  ALLIANCE_PARTNERS,
-  COLD_CHAIN_COMMODITIES,
   DESTINATION_OPTIONS,
-  EQUIPMENT_SPECS,
-  INCOTERMS,
   ISLAND_GROUP_ORDER,
   ORIGIN_HUBS,
   POPULAR_DESTINATIONS,
@@ -40,7 +36,6 @@ import {
   getHubById,
   getModePalette,
   getOriginHubByCode,
-  getWarehousesForShipment,
   haversineKm,
   parseLeadTimeDays,
   type DestinationOption,
@@ -68,6 +63,34 @@ function matchDestinationCanonical(raw: string): DestinationOption | null {
   const trimmed = raw.trim().toLowerCase();
   if (!trimmed) return null;
   return DESTINATION_OPTIONS.find((opt) => opt.city.toLowerCase() === trimmed) ?? null;
+}
+
+function formatInvalidDestinationError(city: string): string {
+  return `Kota "${city}" tidak ditemukan dalam jaringan tujuan. Pilih kota yang tersedia dari daftar saran.`;
+}
+
+function evaluateWeightInput(rawValue: number): { clamped: number; notice: string | null } {
+  if (!Number.isFinite(rawValue) || rawValue < 1) {
+    return {
+      clamped: 1,
+      notice: 'Berat minimum adalah 1 kg. Nilai disesuaikan otomatis ke 1 kg.',
+    };
+  }
+  const rounded = Math.round(rawValue);
+  if (rounded > WEIGHT_MAX_KG) {
+    return {
+      clamped: WEIGHT_MAX_KG,
+      notice:
+        'Batas maksimum input adalah 30.000 kg. Nilai disesuaikan ke 30.000 kg (slider hanya menampilkan hingga 5.000 kg).',
+    };
+  }
+  if (rounded > SLIDER_MAX_KG) {
+    return {
+      clamped: rounded,
+      notice: `Berat ${rounded.toLocaleString('id-ID')} kg melampaui batas slider 5.000 kg dan tetap dihitung akurat hingga 30.000 kg.`,
+    };
+  }
+  return { clamped: rounded, notice: null };
 }
 
 function RouteDashboardInner() {
@@ -132,10 +155,8 @@ function RouteDashboardInner() {
   // Progressive route controls
   const [weightKg, setWeightKg] = useState<number>(initialHydration.weight);
   const [weightDraft, setWeightDraft] = useState<string>(String(initialHydration.weight));
-  const [weightNotice, setWeightNotice] = useState<string | null>(() =>
-    initialHydration.weight > SLIDER_MAX_KG
-      ? `Berat ${initialHydration.weight.toLocaleString('id-ID')} kg melampaui batas slider 5.000 kg dan tetap dihitung akurat hingga 30.000 kg.`
-      : null,
+  const [weightNotice, setWeightNotice] = useState<string | null>(
+    () => evaluateWeightInput(initialHydration.weight).notice,
   );
   const [sortBy, setSortBy] = useState<'cheapest' | 'fastest'>(initialHydration.sort);
   const [selectedRecordId, setSelectedRecordId] = useState<string>(initialHydration.record);
@@ -145,6 +166,7 @@ function RouteDashboardInner() {
   const destContainerRef = useRef<HTMLDivElement | null>(null);
   const destInputRef = useRef<HTMLInputElement | null>(null);
   const detailTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const openedDrawerFromMobileSheetRef = useRef(false);
   const carrierRowRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const prevCorridorRef = useRef<string>(`${initialHydration.origin}|${initialHydration.dest}`);
   const hasMountedRef = useRef(false);
@@ -160,35 +182,11 @@ function RouteDashboardInner() {
     };
   }, []);
 
-  const commitWeight = useCallback((rawValue: number, fromNumericInput = false) => {
-    if (!Number.isFinite(rawValue) || rawValue < 1) {
-      setWeightKg(1);
-      setWeightDraft('1');
-      setWeightNotice('Berat minimum adalah 1 kg. Nilai disesuaikan otomatis ke 1 kg.');
-      return;
-    }
-
-    const rounded = Math.round(rawValue);
-    if (rounded > WEIGHT_MAX_KG) {
-      setWeightKg(WEIGHT_MAX_KG);
-      setWeightDraft(String(WEIGHT_MAX_KG));
-      setWeightNotice(
-        'Batas maksimum input adalah 30.000 kg. Nilai disesuaikan ke 30.000 kg (slider hanya menampilkan hingga 5.000 kg).',
-      );
-      return;
-    }
-
-    setWeightKg(rounded);
-    setWeightDraft(String(rounded));
-    if (rounded > SLIDER_MAX_KG) {
-      setWeightNotice(
-        `Berat ${rounded.toLocaleString('id-ID')} kg melampaui batas slider 5.000 kg dan tetap dihitung akurat hingga 30.000 kg.`,
-      );
-    } else if (fromNumericInput) {
-      setWeightNotice(null);
-    } else {
-      setWeightNotice(null);
-    }
+  const commitWeight = useCallback((rawValue: number) => {
+    const { clamped, notice } = evaluateWeightInput(rawValue);
+    setWeightKg(clamped);
+    setWeightDraft(String(clamped));
+    setWeightNotice(notice);
   }, []);
 
   const routeActive = Boolean(originCode && selectedDestinationCity);
@@ -342,22 +340,13 @@ function RouteDashboardInner() {
 
   const activeEstimate = activeRecord ? computeTariffEstimate(activeRecord, weightKg) : null;
   const activeCarrier = activeRecord ? (getCarrierById(activeRecord.carrierId) ?? null) : null;
-  const activeWarehouses = activeRecord ? getWarehousesForShipment(activeRecord) : null;
-  const activeAlliances = activeCarrier
-    ? ALLIANCE_PARTNERS.filter((a) => activeCarrier.alliancePartnerIds.includes(a.partnerId))
-    : [];
-  const compatibleEquipment = activeRecord
-    ? EQUIPMENT_SPECS.filter((e) => e.compatibleModes.includes(activeRecord.transportMode))
-    : [];
-  const compatibleIncoterms = activeRecord
-    ? INCOTERMS.filter((i) => i.compatibleModes.includes(activeRecord.transportMode))
-    : [];
-  const compatibleColdChain = activeRecord
-    ? COLD_CHAIN_COMMODITIES.filter((c) => c.compatibleModes.includes(activeRecord.transportMode))
-    : [];
 
   const handleCloseDrawer = useCallback(() => {
     setDetailsDrawerOpen(false);
+    if (openedDrawerFromMobileSheetRef.current) {
+      openedDrawerFromMobileSheetRef.current = false;
+      setMobileSheetOpen(true);
+    }
     requestAnimationFrame(() => {
       detailTriggerRef.current?.focus();
     });
@@ -465,17 +454,18 @@ function RouteDashboardInner() {
 
     const exactMatch = matchDestinationCanonical(trimmed);
     if (exactMatch) {
+      const changedDestination =
+        exactMatch.city.toLowerCase() !== selectedDestinationCity.toLowerCase();
       setDestinationInput(exactMatch.city);
       setSelectedDestinationCity(exactMatch.city);
       setDestError(null);
-      if (originCode) {
+      // Only collapse automatically when the user actually changed/committed a new destination
+      if (originCode && changedDestination) {
         setSearchExpanded(false);
       }
     } else {
       setSelectedDestinationCity('');
-      setDestError(
-        `Kota "${trimmed}" tidak ditemukan dalam jaringan tujuan. Pilih kota yang tersedia dari daftar saran.`,
-      );
+      setDestError(formatInvalidDestinationError(trimmed));
     }
   };
 
@@ -509,9 +499,7 @@ function RouteDashboardInner() {
         } else if (destinationInput.trim()) {
           e.preventDefault();
           setSelectedDestinationCity('');
-          setDestError(
-            `Kota "${destinationInput.trim()}" tidak ditemukan dalam jaringan tujuan. Pilih kota yang tersedia dari daftar saran.`,
-          );
+          setDestError(formatInvalidDestinationError(destinationInput.trim()));
         }
       }
     }
@@ -585,7 +573,7 @@ function RouteDashboardInner() {
       {/* Screen-reader live region for route and tariff updates */}
       <div className="sr-only" aria-live="polite" aria-atomic="true">
         {routeActive && activeRecord && activeEstimate
-          ? `Rute ${activeOriginHub?.originCity} ke ${activeRecord.destinationCityRaw}, ${matchedRecords.length} opsi ekspedisi, estimasi ${formatIdr(activeEstimate.totalEstimateIdr)} untuk ${activeEstimate.chargeableWeightKg} kilogram, estimasi waktu ${formatLeadTime(activeRecord.leadTimeRaw)}.`
+          ? `Rute ${activeOriginHub?.originCity} ke ${activeRecord.destinationCityRaw}, ${matchedRecords.length} opsi carrier, estimasi ${formatIdr(activeEstimate.totalEstimateIdr)} untuk ${activeEstimate.chargeableWeightKg} kilogram, estimasi waktu ${formatLeadTime(activeRecord.leadTimeRaw)}.`
           : 'Peta interaktif Nusantara Cargo siap digunakan.'}
       </div>
 
@@ -768,8 +756,11 @@ function RouteDashboardInner() {
                   {userLocation && activeOriginHub && (
                     <p className="mt-1.5 rounded-lg bg-[#ecf7fa] px-2.5 py-1.5 text-xs text-[#0e7490]">
                       <strong>{userLocation.label}</strong> → Hub terdekat:{' '}
-                      <strong>{activeOriginHub.originCity}</strong> ({userLocation.nearestDistanceKm}{' '}
-                      km)
+                      <strong>{activeOriginHub.originCity}</strong> (
+                      <span className="font-mono tabular-nums">
+                        {userLocation.nearestDistanceKm} km
+                      </span>
+                      )
                     </p>
                   )}
 
@@ -780,7 +771,7 @@ function RouteDashboardInner() {
                         <button
                           type="button"
                           onClick={() => setGpsPickerOpen(false)}
-                          className="flex h-9 w-9 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-200/70 hover:text-[#182534]"
+                          className="flex h-11 w-11 -mr-1.5 -my-1.5 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-200/70 hover:text-[#182534] sm:h-9 sm:w-9 sm:mr-0 sm:my-0"
                           aria-label="Tutup pilihan titik uji lokasi"
                         >
                           <X className="h-3.5 w-3.5" />
@@ -870,7 +861,7 @@ function RouteDashboardInner() {
                           setDestDropdownOpen(true);
                           destInputRef.current?.focus();
                         }}
-                        className="absolute right-1.5 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-200/70 hover:text-[#182534]"
+                        className="absolute right-0.5 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-200/70 hover:text-[#182534] sm:right-1.5 sm:h-8 sm:w-8"
                         aria-label="Hapus kota tujuan"
                       >
                         <X className="h-4 w-4" />
@@ -1083,42 +1074,21 @@ function RouteDashboardInner() {
                                 const raw = e.target.value;
                                 setWeightDraft(raw);
                                 if (raw.trim() === '') return;
-                                const parsed = Number(raw);
-                                if (!Number.isFinite(parsed) || parsed < 1) {
-                                  setWeightNotice(
-                                    'Masukkan berat antara 1 kg hingga 30.000 kg.',
-                                  );
-                                  return;
-                                }
-                                const rounded = Math.round(parsed);
-                                if (rounded > WEIGHT_MAX_KG) {
-                                  setWeightKg(WEIGHT_MAX_KG);
-                                  setWeightNotice(
-                                    'Batas maksimum input adalah 30.000 kg. Estimasi dihitung pada 30.000 kg.',
-                                  );
-                                } else {
-                                  setWeightKg(rounded);
-                                  if (rounded > SLIDER_MAX_KG) {
-                                    setWeightNotice(
-                                      `Berat ${rounded.toLocaleString('id-ID')} kg melampaui batas slider 5.000 kg dan tetap dihitung akurat hingga 30.000 kg.`,
-                                    );
-                                  } else {
-                                    setWeightNotice(null);
-                                  }
-                                }
+                                const { clamped, notice } = evaluateWeightInput(Number(raw));
+                                setWeightKg(clamped);
+                                setWeightNotice(notice);
                               }}
                               onBlur={() => {
-                                const parsed = Number(weightDraft);
-                                commitWeight(parsed, true);
+                                commitWeight(Number(weightDraft));
                               }}
                               aria-label="Input berat barang dalam kilogram"
-                              className="min-h-[36px] w-24 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-right font-mono text-xs font-bold text-[#183153] tabular-nums transition focus:border-[#183153] focus:bg-white"
+                              className="min-h-[44px] w-24 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-right font-mono text-xs font-bold text-[#183153] tabular-nums transition focus:border-[#183153] focus:bg-white sm:min-h-[36px]"
                             />
                             <span className="font-mono text-xs text-slate-600">kg</span>
                           </div>
                         </div>
 
-                        {/* Filled-Track Range Slider + Scale Ticks */}
+                        {/* Filled-Track Range Slider + Linearly Aligned Scale Ticks */}
                         <div className="mt-3">
                           <input
                             id="cargo-weight-range"
@@ -1133,11 +1103,11 @@ function RouteDashboardInner() {
                             }}
                             className="nc-weight-slider w-full"
                           />
-                          <div className="mt-1 flex justify-between font-mono text-xs text-slate-500 tabular-nums">
-                            <span>10 kg</span>
-                            <span>1 rb</span>
-                            <span>2,5 rb</span>
-                            <span>5 rb</span>
+                          <div className="relative mt-1 h-4 font-mono text-xs text-slate-500 tabular-nums">
+                            <span className="absolute left-0">10 kg</span>
+                            <span className="absolute left-[19.8%] -translate-x-1/2">1 rb</span>
+                            <span className="absolute left-[49.9%] -translate-x-1/2">2,5 rb</span>
+                            <span className="absolute right-0">5 rb</span>
                           </div>
                         </div>
 
@@ -1185,18 +1155,18 @@ function RouteDashboardInner() {
                       <div className="px-4 py-3.5">
                         <div className="mb-2.5 flex items-center justify-between gap-2">
                           <h2 className="text-xs font-bold text-[#183153]">
-                            Pilihan Ekspedisi &amp; Moda ({matchedRecords.length})
+                            Pilihan Carrier &amp; Moda ({matchedRecords.length})
                           </h2>
                           <div
                             role="group"
-                            aria-label="Urutkan ekspedisi"
+                            aria-label="Urutkan carrier"
                             className="inline-flex rounded-lg bg-slate-200/75 p-0.5 text-xs"
                           >
                             <button
                               type="button"
                               aria-pressed={sortBy === 'cheapest'}
                               onClick={() => setSortBy('cheapest')}
-                              className={`min-h-[36px] rounded-md px-2.5 py-1 font-semibold transition sm:min-h-[28px] ${
+                              className={`min-h-[44px] rounded-md px-3 py-1 font-semibold transition sm:min-h-[28px] sm:px-2.5 ${
                                 sortBy === 'cheapest'
                                   ? 'bg-white text-[#183153] shadow-xs'
                                   : 'text-slate-600 hover:text-[#183153]'
@@ -1208,7 +1178,7 @@ function RouteDashboardInner() {
                               type="button"
                               aria-pressed={sortBy === 'fastest'}
                               onClick={() => setSortBy('fastest')}
-                              className={`min-h-[36px] rounded-md px-2.5 py-1 font-semibold transition sm:min-h-[28px] ${
+                              className={`min-h-[44px] rounded-md px-3 py-1 font-semibold transition sm:min-h-[28px] sm:px-2.5 ${
                                 sortBy === 'fastest'
                                   ? 'bg-white text-[#183153] shadow-xs'
                                   : 'text-slate-600 hover:text-[#183153]'
@@ -1233,7 +1203,7 @@ function RouteDashboardInner() {
 
                           <div
                             role="radiogroup"
-                            aria-label="Pilihan ekspedisi dan moda"
+                            aria-label="Pilihan carrier dan moda"
                             className="divide-y divide-slate-100"
                           >
                             {matchedRecords.map((rec, idx) => {
@@ -1373,8 +1343,14 @@ function RouteDashboardInner() {
                       ref={detailTriggerRef}
                       type="button"
                       onClick={() => {
-                        setDetailsDrawerOpen((o) => !o);
-                        setMobileSheetOpen(false);
+                        setDetailsDrawerOpen((o) => {
+                          const next = !o;
+                          if (next && mobileSheetOpen) {
+                            openedDrawerFromMobileSheetRef.current = true;
+                            setMobileSheetOpen(false);
+                          }
+                          return next;
+                        });
                       }}
                       aria-expanded={detailsDrawerOpen}
                       className="flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-[#183153] transition hover:border-[#183153] hover:bg-white sm:min-h-[36px]"
@@ -1540,12 +1516,6 @@ function RouteDashboardInner() {
             onClose={handleCloseDrawer}
             record={activeRecord}
             originHub={activeOriginHub}
-            carrier={activeCarrier}
-            alliances={activeAlliances}
-            warehouses={activeWarehouses}
-            compatibleEquipment={compatibleEquipment}
-            compatibleIncoterms={compatibleIncoterms}
-            compatibleColdChain={compatibleColdChain}
             weightKg={weightKg}
             distanceKm={distanceKm}
             dataSource={dataSource}

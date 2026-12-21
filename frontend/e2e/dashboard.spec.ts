@@ -8,11 +8,16 @@ function attachConsoleGuards(page: Page) {
   page.on('console', (msg) => {
     if (msg.type() === 'error') {
       const text = msg.text();
-      // Ignore optional localhost:4000 backend health probe connection refused when offline
-      if (text.includes('localhost:4000') || text.includes('ERR_CONNECTION_REFUSED')) {
+      const loc = msg.location()?.url ?? '';
+      // Ignore optional localhost:4000 backend health probe or external optional OpenFreeMap tile enrichment
+      if (
+        text.includes('localhost:4000') ||
+        text.includes('ERR_CONNECTION_REFUSED') ||
+        loc.includes('openfreemap.org')
+      ) {
         return;
       }
-      errors.push(`console.error: ${text}`);
+      errors.push(`console.error: ${text}${loc ? ` (${loc})` : ''}`);
     }
   });
   return errors;
@@ -109,9 +114,13 @@ test.describe('Nusantara Cargo Dashboard — Full Light SaaS & P0/P1 Flows', () 
     expect(ctaBox!.y + ctaBox!.height).toBeLessThanOrEqual(900);
     expect(detailBox!.y + detailBox!.height).toBeLessThanOrEqual(900);
 
-    // F7: Clicking "Ubah" expands the search form inline
+    // F7: Clicking "Ubah" expands the search form inline and allows switching Origin Hub cleanly without premature blur-collapse
     await collapsedBar.getByRole('button', { name: /Ubah/i }).click();
     await expect(page.getByRole('combobox', { name: /Kota Tujuan/i })).toBeVisible();
+    await planner.getByRole('group', { name: /Hub Asal Pengiriman/i }).getByRole('button', { name: 'Surabaya' }).click();
+    await expect(collapsedBar).toBeVisible();
+    await expect(collapsedBar).toContainText('IDSUB');
+    await expect(collapsedBar).toContainText('Makassar');
 
     expect(errors).toEqual([]);
   });
@@ -155,7 +164,7 @@ test.describe('Nusantara Cargo Dashboard — Full Light SaaS & P0/P1 Flows', () 
     expect(secondLabel).not.toBe(firstLabel);
 
     // F10: Carrier list uses role="radiogroup" & role="radio" with ArrowDown/ArrowUp and natural Bahasa Indonesia aria-label (no "hr")
-    const radiogroup = page.getByRole('radiogroup', { name: /Pilihan ekspedisi dan moda/i });
+    const radiogroup = page.getByRole('radiogroup', { name: /Pilihan carrier dan moda/i });
     await expect(radiogroup).toBeVisible();
     const radios = radiogroup.getByRole('radio');
     await expect(radios).toHaveCount(3);
@@ -278,7 +287,7 @@ test.describe('Nusantara Cargo Dashboard — Full Light SaaS & P0/P1 Flows', () 
     // Change weight to 500 kg, sort to fastest, and pick second carrier option
     await planner.locator('[data-testid="weight-preset-chip"]').filter({ hasText: '500 kg' }).click();
     await planner.getByRole('button', { name: 'Tercepat' }).click();
-    const secondRadio = planner.getByRole('radiogroup', { name: /Pilihan ekspedisi dan moda/i }).getByRole('radio').nth(1);
+    const secondRadio = planner.getByRole('radiogroup', { name: /Pilihan carrier dan moda/i }).getByRole('radio').nth(1);
     await secondRadio.click();
 
     await expect.poll(() => new URL(page.url()).searchParams.get('origin')).toBe('IDJKT');
@@ -294,7 +303,7 @@ test.describe('Nusantara Cargo Dashboard — Full Light SaaS & P0/P1 Flows', () 
     await expect(page.locator('#cargo-weight-number')).toHaveValue('500');
     await expect(planner.getByRole('button', { name: 'Tercepat' })).toHaveAttribute('aria-pressed', 'true');
     await expect(
-      planner.getByRole('radiogroup', { name: /Pilihan ekspedisi dan moda/i }).getByRole('radio').nth(1),
+      planner.getByRole('radiogroup', { name: /Pilihan carrier dan moda/i }).getByRole('radio').nth(1),
     ).toHaveAttribute('aria-checked', 'true');
 
     // F18: Switching corridor resets stale record ID
