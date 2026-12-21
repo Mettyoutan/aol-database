@@ -78,7 +78,7 @@ export default function LoginPage() {
           </div>
         </div>
 
-        <span className="inline-flex items-center gap-1.5 rounded-md border border-white/15 bg-white/8 px-2.5 py-1 font-mono text-[11px] text-[#d6e1ec]">
+        <span className="inline-flex items-center gap-1.5 rounded-md border border-white/15 bg-white/8 px-2.5 py-1 text-[11px] font-medium text-[#d6e1ec]">
           <Database className="h-3.5 w-3.5 text-[#58c4b6]" />
           <span>{backendMode === 'api' ? 'Express API + MySQL' : 'Snapshot Lokal · 21 Tabel'}</span>
         </span>
@@ -192,7 +192,7 @@ export default function LoginPage() {
           <div className="relative z-10 flex items-start justify-between gap-4">
             <div className="max-w-md rounded-xl border border-[#dcd5c7] bg-white/95 p-4 shadow-[0_12px_32px_rgba(24,49,83,0.12)]">
               <div className="flex items-center gap-2">
-                <span className="rounded border border-[#183153] bg-[#f8f6f1] px-2 py-0.5 font-mono text-xs font-bold text-[#183153] tabular-nums">
+                <span className="rounded border border-[#dcd5c7] bg-[#f8f6f1] px-2 py-0.5 text-xs font-bold text-[#183153]">
                   <span className="text-[#b34220]">IDJKT</span>
                   <span className="text-[#4e5d6c]"> → </span>
                   UPG

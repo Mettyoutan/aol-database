@@ -67,8 +67,8 @@ export default function Navbar({
           }`}
         >
           <Map className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
-          <span>Peta</span>
-          <span className="hidden sm:inline">Rute</span>
+          <span className="hidden sm:inline">Peta Rute</span>
+          <span className="sm:hidden">Peta</span>
           {isMapActive && (
             <span className="absolute inset-x-1.5 bottom-0 h-[3px] rounded-t-full bg-[#c44d29] sm:inset-x-2" />
           )}
@@ -108,7 +108,7 @@ export default function Navbar({
       {/* Right Operational Context & Account */}
       <div className="flex shrink-0 items-center gap-2">
         <span
-          className="hidden items-center gap-1.5 rounded-md border border-white/15 bg-white/8 px-2.5 py-1 font-mono text-[11px] text-[#d6e1ec] lg:inline-flex"
+          className="hidden items-center gap-1.5 rounded-md border border-white/15 bg-white/8 px-2.5 py-1 text-[11px] font-medium text-[#d6e1ec] lg:inline-flex"
           title="Status koneksi dataset"
         >
           <Database className="h-3.5 w-3.5 text-[#58c4b6]" />
@@ -123,7 +123,7 @@ export default function Navbar({
               <User className="h-3.5 w-3.5 text-[#58c4b6]" />
             )}
             <span className="font-semibold text-white">{user.username}</span>
-            <span className="hidden rounded bg-white/15 px-1.5 py-0.5 font-mono text-[10px] uppercase text-[#d6e1ec] sm:inline">
+            <span className="hidden rounded bg-white/15 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-[#d6e1ec] sm:inline">
               {user.role}
             </span>
           </div>
