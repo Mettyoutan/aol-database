@@ -1036,6 +1036,19 @@ export function findRecommendedEquipment(
 
 // --- Stage 2 Quick Weight (Piecewise Slider & Mode-Adaptive Presets) ---
 
+export const MIN_QUICK_WEIGHT_KG = 1;
+export const MAX_QUICK_WEIGHT_KG = 30000;
+
+export function clampQuickWeight(value: number): number {
+  if (!Number.isFinite(value) || value < MIN_QUICK_WEIGHT_KG) {
+    return MIN_QUICK_WEIGHT_KG;
+  }
+  if (value > MAX_QUICK_WEIGHT_KG) {
+    return MAX_QUICK_WEIGHT_KG;
+  }
+  return Math.round(value);
+}
+
 export interface QuickWeightPreset {
   weightKg: number;
   label: string;

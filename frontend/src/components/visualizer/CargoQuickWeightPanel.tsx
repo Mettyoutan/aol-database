@@ -2,14 +2,14 @@
 
 import React, { useState } from 'react';
 import {
+  MAX_QUICK_WEIGHT_KG,
+  MIN_QUICK_WEIGHT_KG,
+  clampQuickWeight,
   getQuickWeightPresets,
   sliderToWeightKg,
   weightKgToSlider,
   type TransportMode,
 } from '@/lib/cargoData';
-
-const MIN_QUICK_WEIGHT_KG = 1;
-const MAX_QUICK_WEIGHT_KG = 30000;
 
 interface CargoQuickWeightPanelProps {
   weightKg: number;
@@ -18,16 +18,6 @@ interface CargoQuickWeightPanelProps {
   isAirEquipment: boolean;
   overweight: boolean;
   onChangeWeight: (nextWeightKg: number) => void;
-}
-
-function clampQuickWeight(raw: number): number {
-  if (!Number.isFinite(raw) || raw < MIN_QUICK_WEIGHT_KG) {
-    return MIN_QUICK_WEIGHT_KG;
-  }
-  if (raw > MAX_QUICK_WEIGHT_KG) {
-    return MAX_QUICK_WEIGHT_KG;
-  }
-  return Math.round(raw);
 }
 
 export default function CargoQuickWeightPanel({

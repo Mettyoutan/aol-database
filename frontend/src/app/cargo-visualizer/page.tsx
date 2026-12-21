@@ -21,6 +21,7 @@ import {
   EQUIPMENT_SPECS,
   SHIPMENT_RECORDS,
   buildSimulatedManifestForWeight,
+  clampQuickWeight,
   computeTariffEstimate,
   createDefaultManifestItems,
   findRecommendedEquipment,
@@ -43,12 +44,6 @@ import {
 } from '@/lib/cargoData';
 
 type CargoInputMode = 'quick' | 'detail';
-
-function clampQuickWeight(raw: number): number {
-  if (!Number.isFinite(raw) || raw < 1) return 1;
-  if (raw > 30000) return 30000;
-  return Math.round(raw);
-}
 
 function parseInitialWeightParam(raw: string | null): number | null {
   if (!raw || raw.trim() === '') return null;

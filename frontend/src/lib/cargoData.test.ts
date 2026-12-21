@@ -2,7 +2,10 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   EQUIPMENT_SPECS,
+  MAX_QUICK_WEIGHT_KG,
+  MIN_QUICK_WEIGHT_KG,
   buildSimulatedManifestForWeight,
+  clampQuickWeight,
   createDefaultManifestItems,
   doesItemExceedEquipment,
   findRecommendedEquipment,
@@ -231,6 +234,17 @@ describe('Piecewise slider math and adaptive quick weight presets', () => {
       getQuickWeightPresets('Udara').map((p) => p.weightKg),
       [20, 100, 300, 800, 1200],
     );
+  });
+
+  it('clamps quick weight edge cases to [MIN_QUICK_WEIGHT_KG, MAX_QUICK_WEIGHT_KG]', () => {
+    assert.equal(MIN_QUICK_WEIGHT_KG, 1);
+    assert.equal(MAX_QUICK_WEIGHT_KG, 30000);
+    assert.equal(clampQuickWeight(Number.NaN), 1);
+    assert.equal(clampQuickWeight(-5), 1);
+    assert.equal(clampQuickWeight(0), 1);
+    assert.equal(clampQuickWeight(1), 1);
+    assert.equal(clampQuickWeight(45000), 30000);
+    assert.equal(clampQuickWeight(125.6), 126);
   });
 });
 

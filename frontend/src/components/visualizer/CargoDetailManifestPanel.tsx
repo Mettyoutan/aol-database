@@ -301,14 +301,17 @@ export default function CargoDetailManifestPanel({
     <div className="mt-3 space-y-3">
       {/* Subtle 2-way sync banner when user has edited Detail Barang */}
       {hasUserEditedDetail && quickWeightKg > 0 && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200/80 bg-[#f8fafc] px-2.5 py-2 text-xs text-[#526071]">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2 text-xs text-[#526071]">
           <span>Daftar kustom tersimpan</span>
           <button
             type="button"
             onClick={onApplyQuickEstimate}
             className="font-semibold text-[#183153] underline decoration-slate-300 underline-offset-2 transition hover:text-[#b34220] hover:decoration-[#b34220]"
           >
-            Gunakan estimasi {quickWeightKg.toLocaleString('id-ID')} kg
+            Gunakan estimasi{' '}
+            <span className="font-mono tabular-nums">
+              {quickWeightKg.toLocaleString('id-ID')} kg
+            </span>
           </button>
         </div>
       )}
@@ -678,22 +681,25 @@ export default function CargoDetailManifestPanel({
       {(inactivePresets.length > 0 || (totalUnits > 0 && !editor)) && (
         <div className="space-y-2 border-t border-slate-100 pt-2.5">
           {inactivePresets.length > 0 && (
-            <div className="flex flex-wrap items-center gap-1.5">
-              {inactivePresets.map((preset) => (
-                <button
-                  key={preset.id}
-                  type="button"
-                  onClick={() => handleQuickAddPreset(preset.id)}
-                  className="inline-flex min-h-[28px] items-center gap-1 rounded-lg border border-slate-200 bg-slate-50/70 px-2.5 py-1 text-xs font-medium text-[#475569] transition hover:border-[#183153]/40 hover:bg-white hover:text-[#183153]"
-                >
-                  <span
-                    className="h-2 w-2 shrink-0 rounded-xs"
-                    style={{ backgroundColor: preset.accentColor }}
-                    aria-hidden="true"
-                  />
-                  <span>+ {getPresetChipLabel(preset.kind)}</span>
-                </button>
-              ))}
+            <div className="space-y-1.5">
+              <span className="block text-xs font-medium text-[#526071]">Tambah cepat</span>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {inactivePresets.map((preset) => (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    onClick={() => handleQuickAddPreset(preset.id)}
+                    className="inline-flex min-h-[28px] items-center gap-1 rounded-lg border border-slate-200 bg-slate-50/70 px-2.5 py-1 text-xs font-medium text-[#475569] transition hover:border-[#183153]/40 hover:bg-white hover:text-[#183153]"
+                  >
+                    <span
+                      className="h-2 w-2 shrink-0 rounded-xs"
+                      style={{ backgroundColor: preset.accentColor }}
+                      aria-hidden="true"
+                    />
+                    <span>+ {getPresetChipLabel(preset.kind)}</span>
+                  </button>
+                ))}
+              </div>
             </div>
           )}
 

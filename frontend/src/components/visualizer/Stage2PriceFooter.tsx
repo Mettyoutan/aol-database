@@ -93,16 +93,30 @@ export default function Stage2PriceFooter({
 
           {estimate?.minWeightApplied && (
             <p className="mt-1.5 text-xs text-[#925c08]">
-              Tarif minimum layanan ini berlaku mulai {activeRecord.minWeightKg} kg.
+              Tarif minimum layanan ini berlaku mulai{' '}
+              <span className="font-mono tabular-nums">{activeRecord.minWeightKg} kg</span>.
             </p>
           )}
 
           {overflowCount > 0 && (
             <p className="mt-1.5 text-xs text-[#925c08]">
-              {overflowCount} unit belum termuat
-              {totalManifestWeightKg !== undefined && placedWeightKg !== undefined
-                ? ` (${placedWeightKg.toLocaleString('id-ID')} kg termuat dari ${totalManifestWeightKg.toLocaleString('id-ID')} kg)`
-                : ''}{' '}
+              <span className="font-mono tabular-nums">{overflowCount}</span> unit belum termuat
+              {totalManifestWeightKg !== undefined && placedWeightKg !== undefined ? (
+                <>
+                  {' '}
+                  (
+                  <span className="font-mono tabular-nums">
+                    {placedWeightKg.toLocaleString('id-ID')} kg
+                  </span>{' '}
+                  termuat dari{' '}
+                  <span className="font-mono tabular-nums">
+                    {totalManifestWeightKg.toLocaleString('id-ID')} kg
+                  </span>
+                  )
+                </>
+              ) : (
+                ''
+              )}{' '}
               — pilih kontainer lebih besar agar seluruh barang terhitung.
             </p>
           )}
@@ -167,12 +181,25 @@ export default function Stage2PriceFooter({
             )}
             {estimate?.minWeightApplied && (
               <p className="mt-0.5 text-xs text-[#925c08]">
-                Min. layanan {activeRecord.minWeightKg} kg berlaku.
+                Min. layanan{' '}
+                <span className="font-mono tabular-nums">{activeRecord.minWeightKg} kg</span>{' '}
+                berlaku.
               </p>
             )}
             {overflowCount > 0 && (
               <p className="mt-0.5 text-xs text-[#925c08]">
-                {overflowCount} unit belum termuat
+                <span className="font-mono tabular-nums">{overflowCount}</span> unit belum termuat
+                {totalManifestWeightKg !== undefined &&
+                  placedWeightKg !== undefined &&
+                  totalManifestWeightKg > placedWeightKg && (
+                    <>
+                      {' '}
+                      <span className="font-mono tabular-nums">
+                        ({placedWeightKg.toLocaleString('id-ID')} /{' '}
+                        {totalManifestWeightKg.toLocaleString('id-ID')} kg)
+                      </span>
+                    </>
+                  )}
               </p>
             )}
           </div>
