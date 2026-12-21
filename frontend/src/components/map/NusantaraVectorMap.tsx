@@ -394,6 +394,8 @@ export default function NusantaraVectorMap({
 
     const style = createPosNusantaraStyle(initialRouteGeo);
 
+    maplibregl.setWorkerUrl('/maplibre-gl-worker.js');
+
     const map = new maplibregl.Map({
       container,
       style,
