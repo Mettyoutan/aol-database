@@ -8,8 +8,8 @@ web
 
 ## Users
 
-- **Primary:** Pengirim kargo bisnis/UMKM dan tim operasional logistik di Indonesia yang perlu membandingkan rute, moda transportasi, dan estimasi ongkos kirim antar-pulau secara cepat dari titik lokasi mereka ke kota tujuan.
-- **Secondary:** Reviewer / penguji presentasi akademik AOL Database yang mengevaluasi pemanfaatan penuh skema relasional 21 tabel 3NF (`logistics_db`) serta kesiapan arsitektur autentikasi & Admin CRUD.
+- **Primary:** Pengirim kargo bisnis/UMKM dan tim operasional logistik di Indonesia yang login menggunakan akun **Demo Pengirim** untuk membandingkan rute, moda transportasi, berat aktual/volumetrik, dan estimasi ongkos kirim *door-to-door* antar-pulau, membandingkan rute berdampingan (*Compare Side-by-Side*), serta menyimpan pencarian dan riwayat kalkulasi.
+- **Secondary:** **Admin** / reviewer presentasi akademik AOL Database yang login ke **Admin Database Schema Viewer (read-only)** untuk mengevaluasi skema relasional 21 tabel 3NF (`logistics_db`) beserta 3 tabel pendamping aplikasi (`users`, `saved_searches`, `calculation_history`).
 
 ## Product Purpose
 
@@ -33,14 +33,15 @@ Menggabungkan pencarian tarif ekspedisi domestik multi-carrier (251 shipment rec
 
 ## Capabilities and Constraints
 
-- **Tahap bangun saat ini:** Fokus pada **Dashboard Peta Interaktif** dan halaman terpisah **3D Cargo Visualizer**, dengan akses navigasi yang siap menampung Detail Rute 21-tabel dan Admin CRUD / Login.
+- **Tahap bangun saat ini:** Spesifikasi penuh dikunci pada [SPEC.md](./SPEC.md), mencakup **Login Wall (Demo Pengirim & Admin)**, **Dashboard Peta Interaktif & Compare Side-by-Side**, halaman terpisah **3D Cargo Visualizer**, **Simpan Pencarian & Riwayat Kalkulasi**, serta **Admin Database Schema Viewer (read-only)**.
+- **Autentikasi & Akses (Hard Login Wall):** Seluruh halaman operasional mewajibkan login (tanpa registrasi publik untuk saat ini), dilengkapi 1 akun **Demo Pengirim** (`user`), 1 akun **Admin** (`admin`), tombol *1-click quick-fill*, dan fallback demo session lokal saat backend/MySQL offline. Halaman Admin pada tahap ini khusus **Schema Viewer read-only** (Admin CRUD UI berada di luar lingkup antarmuka tahap ini).
 - **Alur progresif wajib:**
-  1. Dashboard menampilkan peta interaktif asli (Leaflet + OpenStreetMap) sebagai layar utama dengan kontrol yang ringkas dan jelas.
-  2. Setelah asal (atau lokasi sekarang → nearest hub) dan kota tujuan terisi, muncul panel interaktif berisi jalur rute di peta, jarak (km), estimasi biaya, estimasi waktu (lead time), pilihan carrier/moda, dan kontrol rentang berat barang (kg).
-  3. Tombol navigasi membawa pengguna ke halaman **3D Cargo Visualizer** terpisah (dengan konteks rute/berat/moda yang terbawa) untuk simulasi visual barang di dalam kontainer/ULD secara akurat.
-- **Kejujuran dataset (ADR-0001):** Tidak mengklaim real-time traffic, turn-by-turn road navigation, atau tarif per kilometer. Tarif adalah flat rate per kg dengan rumus `tariff_idr_parsed × max(berat_input, min_weight_kg)`. Lokasi GPS pengguna dipetakan ke Origin Hub terdekat dari 4 hub (`IDJKT`, `IDBDO`, `IDSUB`, `IDMLG`).
-- **Integritas data:** Direktori `external/` strictly read-only. 21 tabel inti di `database/schema_mysql.sql` tidak diubah; pencarian kota tujuan bersifat case-insensitive dengan mempertahankan raw key di DB.
-- **Backend readiness:** Backend Express (`backend/src/`) sudah menyediakan endpoint `/api/search`, `/api/map`, `/api/shipments`, `/api/routes`, `/api/carriers`, `/api/warehouses`, `/api/locations`, `/api/references`, `/api/analytics`, dan `/api/auth`. Frontend dapat membaca API nyata bila aktif dan memiliki fallback data yang setia pada dataset 21 tabel saat backend/MySQL sedang tidak menyala.
+  1. Dashboard menampilkan peta interaktif asli (Leaflet + OpenStreetMap) sebagai layar utama dengan kontrol yang ringkas dan jelas (layout **desktop-first responsive**).
+  2. Setelah asal (atau lokasi sekarang → nearest hub), kota tujuan, berat aktual (**hard block `< 50 kg`**: *"Minimal berat untuk shipping adalah 50 kg"*), dimensi opsional (`p×l×t` cm), dan jenis muatan (`Reguler` / `Cold-Chain`) terisi, tampilkan jalur rute di peta, metrik wajib (harga total *door-to-door*, tarif/kg, minimum berat, estimasi lead time, rekomendasi kontainer/ULD, `Updated at`), opsi Compare Side-by-Side (2–4 rute lintas carrier/moda/hub), serta kontrol simpan pencarian & riwayat.
+  3. Tombol navigasi membawa pengguna ke halaman **3D Cargo Visualizer** terpisah dengan konteks rute, berat, dimensi, moda, dan `spec_id` rekomendasi yang terbawa otomatis.
+- **Aturan Tarif & Kejujuran Dataset (ADR-0001 & SPEC.md):** Tidak mengklaim real-time traffic, turn-by-turn road navigation, atau tarif per kilometer. Tarif adalah flat rate per kg *door-to-door* indikatif dengan rumus `tariff_idr_parsed × max(berat_aktual, berat_volumetrik, min_weight_kg)` (divisor volumetrik `4000` untuk darat/laut, `6000` untuk udara). Tanggal pembaruan mengambil `scraped_at` (fallback `2026-12-09`); nilai kosong atau `lead_time_raw` yang tidak valid (seperti `'50 Kg'`) ditampilkan sebagai **`Data tidak tersedia`**. Lokasi GPS pengguna dipetakan otomatis ke Origin Hub terdekat dari 4 hub (`IDJKT`, `IDBDO`, `IDSUB`, `IDMLG`).
+- **Integritas data:** Direktori `external/` strictly read-only. 21 tabel inti di `database/schema_mysql.sql` tidak diubah (termasuk tipe PK/FK alfanumerik, koordinat DMS, dan kolom PPLBI yang diaudit terhadap PDF ERD); tabel autentikasi dan personalisasi (`users`, `saved_searches`, `calculation_history`) ditempatkan terpisah di `database/schema_auth.sql`. Pencarian kota tujuan bersifat case-insensitive dengan mempertahankan raw key di DB.
+- **Backend readiness:** Backend Express (`backend/src/`) sudah menyediakan endpoint dasar `/api/search`, `/api/map`, `/api/shipments`, `/api/routes`, `/api/carriers`, `/api/warehouses`, `/api/locations`, `/api/references`, `/api/analytics`, dan `/api/auth`, serta akan diperluas sesuai kontrak di [SPEC.md](./SPEC.md) (auth guard, volumetrik, saved search, history, dan schema viewer). Frontend memiliki fallback data lokal saat backend/MySQL sedang tidak menyala.
 
 ## Brand Commitments
 
@@ -50,6 +51,7 @@ Menggabungkan pencarian tarif ekspedisi domestik multi-carrier (251 shipment rec
 
 ## Evidence on Hand
 
+- `SPEC.md` — spesifikasi produk lengkap (lingkup, hard login wall, kalkulasi aktual/volumetrik, Compare Side-by-Side, rekomendasi Equipment Spec, Cold-Chain, Simpan Pencarian & Riwayat, dan Admin Schema Viewer read-only).
 - `GLOSSARY.md` — kamus istilah domain resmi.
 - `docs/adr/0001-cargo-route-finder-and-interactive-map.md` — keputusan arsitektur peta interaktif Leaflet + OpenStreetMap dan cakupan 21 tabel.
 - `docs/adr/0002-authentication-schema-and-security.md` — model autentikasi & RBAC.
