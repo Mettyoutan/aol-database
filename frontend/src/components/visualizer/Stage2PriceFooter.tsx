@@ -149,8 +149,14 @@ export default function Stage2PriceFooter({
                 {activeCarrierName} ·{' '}
                 <span className="font-mono tabular-nums">
                   {estimate.minWeightApplied ? 'Min. ' : ''}
-                  {estimate.chargeableWeightKg.toLocaleString('id-ID')} kg
+                  {estimate.chargeableWeightKg.toLocaleString('id-ID')} kg ×{' '}
+                  {formatIdr(activeRecord.tariffIdrParsed)}/kg
                 </span>
+              </p>
+            )}
+            {estimate?.minWeightApplied && (
+              <p className="mt-0.5 text-xs text-[#925c08]">
+                Min. layanan {activeRecord.minWeightKg} kg berlaku.
               </p>
             )}
           </div>

@@ -2,14 +2,23 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   EQUIPMENT_SPECS,
+  buildSimulatedManifestForWeight,
+  createDefaultManifestItems,
   findRecommendedEquipment,
   getDefaultCompatibleEquipment,
+  getDefaultQuickWeightKg,
   getEquipmentCategoryForMode,
   getEquipmentShortLabel,
   getEquipmentSpecsForMode,
+  getQuickWeightPresets,
   isEquipmentCompatibleWithMode,
+  manifestItemsFromQuantities,
   packCargoIntoContainer,
+  packCargoItemsIntoContainer,
+  sliderToWeightKg,
+  weightKgToSlider,
   type CargoLoadQuantities,
+  type CargoManifestItem,
 } from '@/lib/cargoData';
 
 const EMPTY: CargoLoadQuantities = {
@@ -130,5 +139,279 @@ describe('findRecommendedEquipment', () => {
     const seaLoad: CargoLoadQuantities = { ...EMPTY, pallet: 4 };
     const rec = findRecommendedEquipment(4 * 420, seaLoad, 'Laut', 'S05');
     assert.equal(rec?.specId, 'S01');
+  });
+});
+
+describe('Piecewise slider math and adaptive quick weight presets', () => {
+  it('maps Sea Container slider breakpoints, steps, and clamping accurately', () => {
+    // 20ft payload = 25,000 kg
+    assert.equal(sliderToWeightKg(0, 25000, false), 10);
+    assert.equal(sliderToWeightKg(-50, 25000, false), 10);
+    assert.equal(sliderToWeightKg(350, 25000, false), 1000);
+    assert.equal(sliderToWeightKg(700, 25000, false), 10000);
+    assert.equal(sliderToWeightKg(1000, 25000, false), 25000);
+    assert.equal(sliderToWeightKg(1200, 25000, false), 25000);
+    // 40ft HC exact top payload = 28,560 kg
+    assert.equal(sliderToWeightKg(1000, 28560, false), 28560);
+
+    // Step rounding: 0..350 -> 10 kg, 350..700 -> 100 kg, 700..999 -> 250 kg
+    assert.equal(sliderToWeightKg(175, 25000, false) % 10, 0);
+    assert.equal(sliderToWeightKg(525, 25000, false) % 100, 0);
+    assert.equal(sliderToWeightKg(850, 25000, false) % 250, 0);
+
+    // Monotonicity across full 0..1000 range
+    let prev = 0;
+    for (let p = 0; p <= 1000; p += 5) {
+      const w = sliderToWeightKg(p, 28560, false);
+      assert.ok(w >= prev, `Expected monotonic weight at slider ${p}: ${w} >= ${prev}`);
+      prev = w;
+    }
+  });
+
+  it('maps Air ULD slider breakpoints, steps, and clamping accurately', () => {
+    // LD3 (AKE) payload = 1,588 kg
+    assert.equal(sliderToWeightKg(0, 1588, true), 10);
+    assert.equal(sliderToWeightKg(500, 1588, true), 300);
+    assert.equal(sliderToWeightKg(1000, 1588, true), 1588);
+    // LD3-45 payload = 1,134 kg
+    assert.equal(sliderToWeightKg(1000, 1134, true), 1134);
+
+    // Step rounding: 0..500 -> 5 kg, 500..999 -> 25 kg
+    assert.equal(sliderToWeightKg(250, 1588, true) % 5, 0);
+    assert.equal(sliderToWeightKg(750, 1588, true) % 25, 0);
+
+    let prev = 0;
+    for (let p = 0; p <= 1000; p += 5) {
+      const w = sliderToWeightKg(p, 1588, true);
+      assert.ok(w >= prev, `Expected monotonic Air weight at slider ${p}: ${w} >= ${prev}`);
+      prev = w;
+    }
+  });
+
+  it('inverts weightKgToSlider accurately and pins overweight values at 1000', () => {
+    assert.equal(weightKgToSlider(1, 25000, false), 0);
+    assert.equal(weightKgToSlider(10, 25000, false), 0);
+    assert.equal(weightKgToSlider(1000, 25000, false), 350);
+    assert.equal(weightKgToSlider(10000, 25000, false), 700);
+    assert.equal(weightKgToSlider(25000, 25000, false), 1000);
+    assert.equal(weightKgToSlider(27000, 25000, false), 1000);
+
+    assert.equal(weightKgToSlider(10, 1588, true), 0);
+    assert.equal(weightKgToSlider(300, 1588, true), 500);
+    assert.equal(weightKgToSlider(1588, 1588, true), 1000);
+    assert.equal(weightKgToSlider(2500, 1588, true), 1000);
+
+    // Round-trip stability for key quick presets
+    for (const w of [100, 500, 1000, 5000, 15000]) {
+      const pos = weightKgToSlider(w, 25000, false);
+      assert.equal(sliderToWeightKg(pos, 25000, false), w);
+    }
+    for (const w of [20, 100, 300, 800, 1200]) {
+      const pos = weightKgToSlider(w, 1588, true);
+      assert.equal(sliderToWeightKg(pos, 1588, true), w);
+    }
+  });
+
+  it('returns mode-adaptive quick weight presets and default quick weights', () => {
+    assert.equal(getDefaultQuickWeightKg('Udara'), 100);
+    assert.equal(getDefaultQuickWeightKg('Laut'), 500);
+    assert.equal(getDefaultQuickWeightKg('Darat'), 500);
+
+    assert.deepEqual(
+      getQuickWeightPresets('Laut').map((p) => p.weightKg),
+      [100, 500, 1000, 5000, 15000],
+    );
+    assert.deepEqual(
+      getQuickWeightPresets('Udara').map((p) => p.weightKg),
+      [20, 100, 300, 800, 1200],
+    );
+  });
+});
+
+describe('Generalized CargoManifestItem packing engine', () => {
+  it('creates 5 default preset items with zero quantity', () => {
+    const defaults = createDefaultManifestItems();
+    assert.equal(defaults.length, 5);
+    assert.deepEqual(
+      defaults.map((i) => i.id),
+      ['preset-pallet', 'preset-carton', 'preset-drum', 'preset-crate', 'preset-coldbox'],
+    );
+    assert.ok(defaults.every((i) => i.quantity === 0 && i.isCustom === false));
+  });
+
+  it('orders units by footprint area descending then weight descending, and stacks only by item.id', () => {
+    const spec20ft = EQUIPMENT_SPECS.find((s) => s.specId === 'S01')!;
+    const items: CargoManifestItem[] = [
+      {
+        id: 'custom-small-carton',
+        kind: 'carton',
+        name: 'Kardus Kecil',
+        lengthM: 0.4,
+        widthM: 0.4,
+        heightM: 0.4,
+        weightKg: 15,
+        maxStack: 4,
+        accentColor: '#d4a373',
+        quantity: 2,
+        isCustom: true,
+      },
+      {
+        id: 'custom-wide-carton',
+        kind: 'carton',
+        name: 'Kardus Lebar',
+        lengthM: 1.0,
+        widthM: 0.8,
+        heightM: 0.5,
+        weightKg: 80,
+        maxStack: 3,
+        accentColor: '#d4a373',
+        quantity: 1,
+        isCustom: true,
+      },
+      {
+        id: 'custom-wide-heavy-carton',
+        kind: 'carton',
+        name: 'Kardus Lebar Berat',
+        lengthM: 1.0,
+        widthM: 0.8,
+        heightM: 0.5,
+        weightKg: 120,
+        maxStack: 3,
+        accentColor: '#d4a373',
+        quantity: 1,
+        isCustom: true,
+      },
+    ];
+
+    const res = packCargoItemsIntoContainer(spec20ft, items);
+    assert.equal(res.overflowCount, 0);
+    assert.equal(res.placed.length, 4);
+    assert.equal(res.placedWeightKg, 120 + 80 + 15 + 15);
+
+    // Order: largest footprint & heaviest first
+    assert.equal(res.placed[0].item.id, 'custom-wide-heavy-carton');
+    assert.equal(res.placed[1].item.id, 'custom-wide-carton');
+    assert.equal(res.placed[2].item.id, 'custom-small-carton');
+    assert.equal(res.placed[3].item.id, 'custom-small-carton');
+
+    // Different item.ids of the same kind ('carton') must NOT stack on each other
+    assert.equal(res.placed[0].layerIndex, 1);
+    assert.equal(res.placed[1].layerIndex, 1);
+    assert.notEqual(res.placed[0].z, res.placed[1].z);
+
+    // Identical item.id units DO stack vertically on the same column
+    assert.equal(res.placed[2].layerIndex, 1);
+    assert.equal(res.placed[3].layerIndex, 2);
+    assert.equal(res.placed[2].x, res.placed[3].x);
+    assert.equal(res.placed[2].z, res.placed[3].z);
+  });
+
+  it('keeps packCargoIntoContainer backward compatible with manifestItemsFromQuantities', () => {
+    const spec20ft = EQUIPMENT_SPECS.find((s) => s.specId === 'S01')!;
+    const qty: CargoLoadQuantities = { pallet: 2, carton: 4, drum: 1, crate: 0, coldbox: 0 };
+    const viaLegacy = packCargoIntoContainer(spec20ft, qty);
+    const viaManifest = packCargoItemsIntoContainer(spec20ft, manifestItemsFromQuantities(qty));
+    assert.equal(viaLegacy.placed.length, viaManifest.placed.length);
+    assert.equal(viaLegacy.placedWeightKg, viaManifest.placedWeightKg);
+    assert.equal(viaLegacy.overflowCount, viaManifest.overflowCount);
+  });
+});
+
+describe('Full-scale 3D simulation and widened recommendation engine', () => {
+  it('simulates Sea Container weight tiers proportionally from 10 kg up to 28,560 kg with zero false overflow', () => {
+    const spec20ft = EQUIPMENT_SPECS.find((s) => s.specId === 'S01')!;
+    const spec40hc = EQUIPMENT_SPECS.find((s) => s.specId === 'S03')!;
+
+    // < 250 kg -> cartons only
+    const m100 = buildSimulatedManifestForWeight(100, spec20ft, 'Laut');
+    const p100 = packCargoItemsIntoContainer(spec20ft, m100);
+    assert.equal(p100.overflowCount, 0);
+    assert.ok(p100.placed.length >= 1);
+    assert.ok(p100.placed.every((u) => u.item.kind === 'carton'));
+
+    // 250..3000 kg -> pallets + cartons
+    const m500 = buildSimulatedManifestForWeight(500, spec20ft, 'Laut');
+    const p500 = packCargoItemsIntoContainer(spec20ft, m500);
+    assert.equal(p500.overflowCount, 0);
+    assert.ok(p500.placed.some((u) => u.item.kind === 'pallet'));
+
+    // 15,000 kg & 25,000 kg in 20ft -> fills cleanly with zero false overflow
+    const m15t = buildSimulatedManifestForWeight(15000, spec20ft, 'Laut');
+    const p15t = packCargoItemsIntoContainer(spec20ft, m15t);
+    assert.equal(p15t.overflowCount, 0);
+    assert.ok(p15t.volumeUtilizationPct >= 45);
+
+    const m25t = buildSimulatedManifestForWeight(25000, spec20ft, 'Laut');
+    const p25t = packCargoItemsIntoContainer(spec20ft, m25t);
+    assert.equal(p25t.overflowCount, 0);
+    assert.ok(p25t.volumeUtilizationPct >= 60);
+
+    // Full-scale 28,560 kg in 40ft HC -> exceeds old 14-pallet cap cleanly with zero overflow
+    const mFull = buildSimulatedManifestForWeight(28560, spec40hc, 'Laut');
+    const pFull = packCargoItemsIntoContainer(spec40hc, mFull);
+    assert.equal(pFull.overflowCount, 0);
+    const heavyCount = pFull.placed.filter(
+      (u) => u.item.kind === 'crate' || u.item.kind === 'pallet',
+    ).length;
+    assert.ok(heavyCount > 20, `Expected >20 crates/pallets in full 40ft HC, got ${heavyCount}`);
+    assert.ok(pFull.volumeUtilizationPct >= 65);
+  });
+
+  it('simulates Air ULD weights with only coldbox and carton units and zero false overflow', () => {
+    const ld345 = EQUIPMENT_SPECS.find((s) => s.specId === 'S05')!;
+    const ld1 = EQUIPMENT_SPECS.find((s) => s.specId === 'S08')!;
+
+    for (const w of [20, 100, 300, 800, 1134]) {
+      const manifest = buildSimulatedManifestForWeight(w, ld345, 'Udara');
+      const pack = packCargoItemsIntoContainer(ld345, manifest);
+      assert.equal(pack.overflowCount, 0, `Expected 0 overflow for LD3-45 at ${w} kg`);
+      assert.ok(pack.placed.length >= 1);
+      assert.ok(
+        pack.placed.every((u) => u.item.kind === 'carton' || u.item.kind === 'coldbox'),
+      );
+    }
+
+    const pAirLight = packCargoItemsIntoContainer(
+      ld1,
+      buildSimulatedManifestForWeight(100, ld1, 'Udara'),
+    );
+    const pAirFull = packCargoItemsIntoContainer(
+      ld1,
+      buildSimulatedManifestForWeight(1588, ld1, 'Udara'),
+    );
+    assert.equal(pAirFull.overflowCount, 0);
+    assert.ok(pAirFull.placedVolumeM3 > pAirLight.placedVolumeM3);
+  });
+
+  it('supports CargoManifestItem[] and null in findRecommendedEquipment for overweight & custom dimensions', () => {
+    const spec20ft = EQUIPMENT_SPECS.find((s) => s.specId === 'S01')!;
+    const sim26t = buildSimulatedManifestForWeight(26000, spec20ft, 'Laut');
+
+    assert.equal(findRecommendedEquipment(26000, sim26t, 'Laut', 'S01')?.specId, 'S02');
+    assert.equal(findRecommendedEquipment(26000, null, 'Laut', 'S01')?.specId, 'S02');
+
+    const ld345 = EQUIPMENT_SPECS.find((s) => s.specId === 'S05')!;
+    const simAir = buildSimulatedManifestForWeight(1400, ld345, 'Udara');
+    assert.equal(findRecommendedEquipment(1400, simAir, 'Udara', 'S05')?.specId, 'S07');
+    assert.equal(findRecommendedEquipment(1400, null, 'Udara', 'S05')?.specId, 'S07');
+
+    // Custom 7m pipe crate overflows 20ft (5.9m) -> upgrades to 40ft (12.03m)
+    const longCrate: CargoManifestItem[] = [
+      {
+        id: 'custom-pipe',
+        kind: 'crate',
+        name: 'Peti Pipa 7m',
+        lengthM: 7.0,
+        widthM: 1.0,
+        heightM: 1.0,
+        weightKg: 900,
+        maxStack: 1,
+        accentColor: '#a67b43',
+        quantity: 1,
+        isCustom: true,
+      },
+    ];
+    assert.equal(findRecommendedEquipment(900, longCrate, 'Laut', 'S01')?.specId, 'S02');
+    assert.equal(getDefaultCompatibleEquipment('Laut', longCrate, 900).specId, 'S02');
   });
 });

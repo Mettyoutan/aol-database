@@ -15,19 +15,21 @@ import {
 } from 'lucide-react';
 import Navbar from '@/components/Navbar';
 import AccurateCargoScene from '@/components/visualizer/AccurateCargoScene';
+import CargoQuickWeightPanel from '@/components/visualizer/CargoQuickWeightPanel';
 import ContainerPickerHeader from '@/components/visualizer/ContainerPickerHeader';
 import Stage2PriceFooter from '@/components/visualizer/Stage2PriceFooter';
 import {
   CARGO_ITEM_CATALOG,
   EQUIPMENT_SPECS,
   SHIPMENT_RECORDS,
+  buildSimulatedManifestForWeight,
   computeTariffEstimate,
   findRecommendedEquipment,
   formatIdr,
   formatLeadTime,
   getCarrierById,
   getDefaultCompatibleEquipment,
-  getEquipmentShortLabel,
+  getDefaultQuickWeightKg,
   getEquipmentSpecsForMode,
   getHubById,
   getModePalette,
@@ -35,12 +37,15 @@ import {
   haversineKm,
   isEquipmentCompatibleWithMode,
   packCargoIntoContainer,
+  packCargoItemsIntoContainer,
   parseLeadTimeDays,
   type CargoItemKind,
   type CargoLoadQuantities,
   type EquipmentSpec,
   type ShipmentRecord,
 } from '@/lib/cargoData';
+
+type CargoInputMode = 'quick' | 'detail';
 
 const EMPTY_QUANTITIES: CargoLoadQuantities = {
   pallet: 0,
@@ -57,18 +62,32 @@ function starterManifestForEquipment(equipment: EquipmentSpec): CargoLoadQuantit
   return { pallet: 1, carton: 4, drum: 0, crate: 0, coldbox: 0 };
 }
 
+function parseInitialWeightParam(raw: string | null): number | null {
+  if (!raw || raw.trim() === '') return null;
+  const parsed = Number(raw.trim());
+  if (!Number.isFinite(parsed) || parsed < 1 || parsed > 30000) {
+    return null;
+  }
+  return Math.round(parsed);
+}
+
+function parseInitialModeParam(raw: string | null): CargoInputMode {
+  return (raw ?? '').trim().toLowerCase() === 'detail' ? 'detail' : 'quick';
+}
+
 function CargoVisualizerWorkspace({
   searchParams,
 }: {
   searchParams: ReturnType<typeof useSearchParams>;
 }) {
-
   // Resolve active corridor from (?origin=...&dest=...) or legacy (?record=...&spec=...)
   const routeContext = useMemo(() => {
     const recordParam = (searchParams.get('record') ?? '').trim();
     const specParam = (searchParams.get('spec') ?? '').trim();
     const originParam = (searchParams.get('origin') ?? '').trim().toUpperCase();
     const destParam = (searchParams.get('dest') ?? '').trim();
+    const weightParam = parseInitialWeightParam(searchParams.get('weight'));
+    const modeParam = parseInitialModeParam(searchParams.get('mode'));
 
     let originCode = originParam;
     let destCity = destParam;
@@ -109,6 +128,8 @@ function CargoVisualizerWorkspace({
       matched,
       initialRecordId,
       specParam,
+      weightParam,
+      modeParam,
     };
   }, [searchParams]);
 
@@ -141,6 +162,11 @@ function CargoVisualizerWorkspace({
   }, [defaultRecord, routeContext.specParam]);
 
   const [selectedSpecId, setSelectedSpecId] = useState<string>(initialEquipment.specId);
+  const [cargoMode, setCargoMode] = useState<CargoInputMode>(routeContext.modeParam);
+  const [quickWeightKg, setQuickWeightKg] = useState<number>(() => {
+    if (routeContext.weightParam !== null) return routeContext.weightParam;
+    return getDefaultQuickWeightKg(defaultRecord?.transportMode ?? 'Laut');
+  });
   const [quantities, setQuantities] = useState<CargoLoadQuantities>(() =>
     starterManifestForEquipment(initialEquipment),
   );
@@ -152,14 +178,45 @@ function CargoVisualizerWorkspace({
     [selectedSpecId],
   );
 
-  const packResult = useMemo(
-    () => packCargoIntoContainer(activeEquipment, quantities),
-    [activeEquipment, quantities],
-  );
+  // Resolve active record first so mode-appropriate simulation & sorting stay aligned
+  const prePackRecord: ShipmentRecord | null = useMemo(() => {
+    if (routeContext.matched.length === 0) return null;
+    return (
+      routeContext.matched.find((r) => r.recordId === selectedRecordId) ??
+      defaultRecord ??
+      routeContext.matched[0]
+    );
+  }, [routeContext.matched, selectedRecordId, defaultRecord]);
+
+  const simulatedItems = useMemo(() => {
+    if (cargoMode !== 'quick' || !prePackRecord) return null;
+    return buildSimulatedManifestForWeight(
+      quickWeightKg,
+      activeEquipment,
+      prePackRecord.transportMode,
+    );
+  }, [cargoMode, quickWeightKg, activeEquipment, prePackRecord]);
+
+  const packResult = useMemo(() => {
+    if (cargoMode === 'quick' && simulatedItems) {
+      return packCargoItemsIntoContainer(activeEquipment, simulatedItems);
+    }
+    return packCargoIntoContainer(activeEquipment, quantities);
+  }, [cargoMode, simulatedItems, activeEquipment, quantities]);
+
+  // Exact effective weight: quickWeightKg in Cepat (kg) mode; placedWeightKg in Detail Barang mode
+  const effectiveWeightKg = cargoMode === 'quick' ? quickWeightKg : packResult.placedWeightKg;
+  const isOverweight =
+    cargoMode === 'quick' ? quickWeightKg > activeEquipment.payloadKg : packResult.overweight;
+  const payloadUtilizationPct =
+    cargoMode === 'quick'
+      ? Math.round((quickWeightKg / Math.max(activeEquipment.payloadKg, 1)) * 100)
+      : packResult.payloadUtilizationPct;
+  const activeOverflowCount = cargoMode === 'quick' ? 0 : packResult.overflowCount;
 
   const sortedRecords = useMemo(() => {
     const list = routeContext.matched.slice();
-    const evalWeight = Math.max(1, packResult.placedWeightKg);
+    const evalWeight = Math.max(1, effectiveWeightKg);
     list.sort((a, b) => {
       if (sortBy === 'fastest') {
         const d = parseLeadTimeDays(a.leadTimeRaw).avgDays - parseLeadTimeDays(b.leadTimeRaw).avgDays;
@@ -171,7 +228,7 @@ function CargoVisualizerWorkspace({
       );
     });
     return list;
-  }, [routeContext.matched, sortBy, packResult.placedWeightKg]);
+  }, [routeContext.matched, sortBy, effectiveWeightKg]);
 
   const activeRecord: ShipmentRecord | null = useMemo(() => {
     if (sortedRecords.length === 0) return null;
@@ -180,7 +237,15 @@ function CargoVisualizerWorkspace({
 
   const recommendedEquipment = useMemo(() => {
     if (!activeRecord) return null;
-    if (!packResult.overweight && packResult.overflowCount === 0) return null;
+    if (!isOverweight && activeOverflowCount === 0) return null;
+    if (cargoMode === 'quick') {
+      return findRecommendedEquipment(
+        quickWeightKg,
+        null,
+        activeRecord.transportMode,
+        activeEquipment.specId,
+      );
+    }
     return findRecommendedEquipment(
       packResult.totalWeightKg,
       quantities,
@@ -189,8 +254,10 @@ function CargoVisualizerWorkspace({
     );
   }, [
     activeRecord,
-    packResult.overweight,
-    packResult.overflowCount,
+    isOverweight,
+    activeOverflowCount,
+    cargoMode,
+    quickWeightKg,
     packResult.totalWeightKg,
     quantities,
     activeEquipment.specId,
@@ -202,8 +269,8 @@ function CargoVisualizerWorkspace({
     if (!currentSpec || !isEquipmentCompatibleWithMode(currentSpec, rec.transportMode)) {
       const compatible = getDefaultCompatibleEquipment(
         rec.transportMode,
-        quantities,
-        packResult.totalWeightKg,
+        cargoMode === 'detail' ? quantities : null,
+        cargoMode === 'quick' ? quickWeightKg : packResult.totalWeightKg,
       );
       setSelectedSpecId(compatible.specId);
     }
@@ -267,9 +334,9 @@ function CargoVisualizerWorkspace({
   }
 
   const activeCarrier = getCarrierById(activeRecord.carrierId);
-  const hasLoadedCargo = packResult.placedWeightKg > 0;
+  const hasLoadedCargo = effectiveWeightKg > 0;
   const activeEstimate = hasLoadedCargo
-    ? computeTariffEstimate(activeRecord, packResult.placedWeightKg)
+    ? computeTariffEstimate(activeRecord, effectiveWeightKg)
     : null;
 
   const { primary: primarySpecs, secondary: secondarySpecs } = getEquipmentSpecsForMode(
@@ -280,13 +347,14 @@ function CargoVisualizerWorkspace({
     activeRecord.transportMode,
   );
 
-  const balanceLabel = !hasLoadedCargo
-    ? 'Kosong'
-    : Math.abs(packResult.centerOfGravityRatio) < 0.25
-      ? 'Seimbang'
-      : packResult.centerOfGravityRatio < 0
-        ? 'Condong depan'
-        : 'Condong pintu';
+  const balanceLabel =
+    packResult.placed.length === 0
+      ? 'Kosong'
+      : Math.abs(packResult.centerOfGravityRatio) < 0.25
+        ? 'Seimbang'
+        : packResult.centerOfGravityRatio < 0
+          ? 'Condong depan'
+          : 'Condong pintu';
 
   const hasMultipleRecords = sortedRecords.length > 1;
 
@@ -320,27 +388,24 @@ function CargoVisualizerWorkspace({
 
           {/* Concise Live Fit Status Pill + 1-Click Upgrade Recommendation */}
           <div className="flex flex-wrap items-center gap-2">
-            {!hasLoadedCargo && packResult.requestedCount === 0 ? (
+            {cargoMode === 'detail' && !hasLoadedCargo && packResult.requestedCount === 0 ? (
               <span className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-[#526071]">
                 Belum ada muatan
               </span>
-            ) : packResult.overweight ? (
+            ) : isOverweight ? (
               <span className="inline-flex items-center gap-1.5 rounded-lg border border-[#e6b3a5] bg-[#fdf1ed] px-3 py-1.5 text-xs font-semibold text-[#b32d14]">
                 <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 <span>
                   Melebihi batas berat (
-                  <span className="font-mono tabular-nums">
-                    {packResult.payloadUtilizationPct}%
-                  </span>
-                  )
+                  <span className="font-mono tabular-nums">{payloadUtilizationPct}%</span>)
                 </span>
               </span>
-            ) : packResult.overflowCount > 0 ? (
+            ) : activeOverflowCount > 0 ? (
               <span className="inline-flex items-center gap-1.5 rounded-lg border border-[#ebd3a3] bg-[#fdf6e7] px-3 py-1.5 text-xs font-semibold text-[#925c08]">
                 <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 <span>
-                  <span className="font-mono tabular-nums">{packResult.overflowCount}</span> unit
-                  tidak muat
+                  <span className="font-mono tabular-nums">{activeOverflowCount}</span> unit tidak
+                  muat
                 </span>
               </span>
             ) : (
@@ -348,18 +413,27 @@ function CargoVisualizerWorkspace({
                 <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 <span>
                   Muat aman ·{' '}
-                  <span className="font-mono tabular-nums">{packResult.placed.length}</span> unit
+                  {cargoMode === 'quick' ? (
+                    <span className="font-mono tabular-nums">
+                      {quickWeightKg.toLocaleString('id-ID')} kg
+                    </span>
+                  ) : (
+                    <>
+                      <span className="font-mono tabular-nums">{packResult.placed.length}</span>{' '}
+                      unit
+                    </>
+                  )}
                 </span>
               </span>
             )}
 
-            {(packResult.overweight || packResult.overflowCount > 0) && recommendedEquipment && (
+            {(isOverweight || activeOverflowCount > 0) && recommendedEquipment && (
               <button
                 type="button"
                 onClick={() => setSelectedSpecId(recommendedEquipment.specId)}
                 className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-[#183153]/25 bg-white px-3 py-1 text-xs font-semibold text-[#183153] transition hover:border-[#183153] hover:bg-slate-50"
               >
-                <span>Pindah ke {getEquipmentShortLabel(recommendedEquipment)}</span>
+                <span>Pindah ke {recommendedEquipment.equipmentType}</span>
                 <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
             )}
@@ -393,10 +467,10 @@ function CargoVisualizerWorkspace({
                 <div className="mt-1 flex items-baseline gap-1.5">
                   <span
                     className={`font-mono text-base font-bold tabular-nums ${
-                      packResult.overweight ? 'text-[#b32d14]' : 'text-[#183153]'
+                      isOverweight ? 'text-[#b32d14]' : 'text-[#183153]'
                     }`}
                   >
-                    {packResult.placedWeightKg.toLocaleString('id-ID')} kg
+                    {effectiveWeightKg.toLocaleString('id-ID')} kg
                   </span>
                   <span className="font-mono text-xs text-[#526071] tabular-nums">
                     / {(activeEquipment.payloadKg / 1000).toFixed(1)} t
@@ -405,9 +479,9 @@ function CargoVisualizerWorkspace({
                 <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-100">
                   <div
                     className={`h-full rounded-full transition-all duration-200 ${
-                      packResult.overweight ? 'bg-[#b32d14]' : 'bg-[#0e7490]'
+                      isOverweight ? 'bg-[#b32d14]' : 'bg-[#0e7490]'
                     }`}
-                    style={{ width: `${Math.min(100, packResult.payloadUtilizationPct)}%` }}
+                    style={{ width: `${Math.min(100, payloadUtilizationPct)}%` }}
                   />
                 </div>
               </div>
@@ -432,20 +506,41 @@ function CargoVisualizerWorkspace({
 
               <div className="p-3.5">
                 <span className="block text-xs font-medium text-[#526071]">Isi 3D</span>
-                <div className="mt-1 font-mono text-base font-bold text-[#183153] tabular-nums">
-                  {packResult.placed.length}
-                  <span className="text-xs font-medium text-[#526071]">
-                    {' '}
-                    / {packResult.requestedCount} unit
-                  </span>
-                </div>
-                <span className="mt-1 block text-xs text-[#526071]">
-                  {packResult.overflowCount > 0
-                    ? `${packResult.overflowCount} belum muat`
-                    : packResult.placed.length > 0
-                      ? 'Tersusun rapi'
-                      : 'Siap diisi'}
-                </span>
+                {cargoMode === 'quick' ? (
+                  <>
+                    <div className="mt-1 font-mono text-base font-bold text-[#183153] tabular-nums">
+                      {packResult.placed.length}{' '}
+                      <span className="text-xs font-medium text-[#526071]">unit</span>
+                    </div>
+                    <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[#526071]">
+                      <span>Simulasi otomatis</span>
+                      <button
+                        type="button"
+                        onClick={() => setCargoMode('detail')}
+                        className="font-medium text-[#183153] underline decoration-slate-300 underline-offset-2 transition hover:text-[#b34220] hover:decoration-[#b34220]"
+                      >
+                        Atur detail barang →
+                      </button>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div className="mt-1 font-mono text-base font-bold text-[#183153] tabular-nums">
+                      {packResult.placed.length}
+                      <span className="text-xs font-medium text-[#526071]">
+                        {' '}
+                        / {packResult.requestedCount} unit
+                      </span>
+                    </div>
+                    <span className="mt-1 block text-xs text-[#526071]">
+                      {packResult.overflowCount > 0
+                        ? `${packResult.overflowCount} belum muat`
+                        : packResult.placed.length > 0
+                          ? 'Tersusun rapi'
+                          : 'Siap diisi'}
+                    </span>
+                  </>
+                )}
               </div>
 
               <div className="p-3.5">
@@ -457,7 +552,7 @@ function CargoVisualizerWorkspace({
                     <span
                       className="absolute top-1/2 h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white bg-[#183153] shadow-xs transition-all duration-200"
                       style={{
-                        left: `${hasLoadedCargo ? 50 + packResult.centerOfGravityRatio * 42 : 50}%`,
+                        left: `${packResult.placed.length > 0 ? 50 + packResult.centerOfGravityRatio * 42 : 50}%`,
                       }}
                     />
                   </div>
@@ -471,7 +566,7 @@ function CargoVisualizerWorkspace({
         {/* RIGHT (4 cols): Single Quiet Hairline-Divided Panel (Muatan -> Layanan -> Sticky Tariff Estimate) */}
         <aside className="lg:col-span-4">
           <div className="rounded-2xl border border-slate-200/90 bg-white shadow-[0_4px_16px_rgba(24,49,83,0.04)]">
-            {/* Section 1: Muatan (5-Preset Cargo List) */}
+            {/* Section 1: Muatan (Dual-Mode: Cepat (kg) | Detail Barang) */}
             <section aria-labelledby="section-muatan-heading" className="p-4">
               <div className="flex items-center justify-between gap-2">
                 <h2
@@ -480,78 +575,125 @@ function CargoVisualizerWorkspace({
                 >
                   Muatan
                 </h2>
-                {packResult.requestedCount > 0 ? (
-                  <button
-                    type="button"
-                    onClick={() => setQuantities(EMPTY_QUANTITIES)}
-                    className="inline-flex min-h-[28px] items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-[#526071] transition hover:bg-slate-100 hover:text-[#182534]"
-                  >
-                    <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                    Kosongkan
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => setQuantities(starterManifestForEquipment(activeEquipment))}
-                    className="min-h-[28px] rounded-md px-2 py-1 text-xs font-semibold text-[#183153] transition hover:bg-slate-100"
-                  >
-                    Isi contoh
-                  </button>
-                )}
-              </div>
 
-              <div className="mt-2.5 divide-y divide-slate-100 border-t border-slate-100">
-                {CARGO_ITEM_CATALOG.map((item) => {
-                  const qty = quantities[item.kind] ?? 0;
-                  return (
-                    <div
-                      key={item.kind}
-                      className="flex items-center justify-between gap-3 py-2.5 first:pt-2.5 last:pb-0"
+                {cargoMode === 'detail' &&
+                  (packResult.requestedCount > 0 ? (
+                    <button
+                      type="button"
+                      onClick={() => setQuantities(EMPTY_QUANTITIES)}
+                      className="inline-flex min-h-[28px] items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-[#526071] transition hover:bg-slate-100 hover:text-[#182534]"
                     >
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-2">
-                          <span
-                            className="h-2.5 w-2.5 shrink-0 rounded-xs"
-                            style={{ backgroundColor: item.accentColor }}
-                            aria-hidden="true"
-                          />
-                          <span className="truncate text-[13px] font-semibold text-[#182534]">
-                            {item.name}
-                          </span>
-                        </div>
-                        <p className="mt-0.5 font-mono text-xs text-[#526071] tabular-nums">
-                          {item.weightKg} kg · {Math.round(item.lengthM * 100)}×
-                          {Math.round(item.widthM * 100)}×{Math.round(item.heightM * 100)} cm
-                        </p>
-                      </div>
-
-                      <div className="flex shrink-0 items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => adjustQuantity(item.kind, -1)}
-                          disabled={qty <= 0}
-                          className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-[#183153] transition hover:border-slate-300 hover:bg-white disabled:cursor-not-allowed disabled:opacity-35"
-                          aria-label={`Kurangi ${item.name}`}
-                        >
-                          <Minus className="h-3.5 w-3.5" aria-hidden="true" />
-                        </button>
-                        <span className="w-7 text-center font-mono text-xs font-bold text-[#183153] tabular-nums">
-                          {qty}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => adjustQuantity(item.kind, 1)}
-                          disabled={qty >= 120}
-                          className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-[#183153] transition hover:border-[#183153] hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-35"
-                          aria-label={`Tambah ${item.name}`}
-                        >
-                          <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })}
+                      <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                      Kosongkan
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setQuantities(starterManifestForEquipment(activeEquipment))}
+                      className="min-h-[28px] rounded-md px-2 py-1 text-xs font-semibold text-[#183153] transition hover:bg-slate-100"
+                    >
+                      Isi contoh
+                    </button>
+                  ))}
               </div>
+
+              {/* Mode Switcher */}
+              <div
+                role="tablist"
+                aria-label="Mode input muatan"
+                className="mt-2.5 grid grid-cols-2 rounded-lg bg-slate-100 p-0.5 text-xs"
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={cargoMode === 'quick'}
+                  onClick={() => setCargoMode('quick')}
+                  className={`min-h-[32px] rounded-md px-2.5 py-1 transition ${
+                    cargoMode === 'quick'
+                      ? 'bg-white font-semibold text-[#183153] shadow-xs'
+                      : 'font-medium text-[#475569] hover:text-[#183153]'
+                  }`}
+                >
+                  Cepat (kg)
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={cargoMode === 'detail'}
+                  onClick={() => setCargoMode('detail')}
+                  className={`min-h-[32px] rounded-md px-2.5 py-1 transition ${
+                    cargoMode === 'detail'
+                      ? 'bg-white font-semibold text-[#183153] shadow-xs'
+                      : 'font-medium text-[#475569] hover:text-[#183153]'
+                  }`}
+                >
+                  Detail Barang
+                </button>
+              </div>
+
+              {cargoMode === 'quick' ? (
+                <CargoQuickWeightPanel
+                  weightKg={quickWeightKg}
+                  maxPayloadKg={activeEquipment.payloadKg}
+                  transportMode={activeRecord.transportMode}
+                  isAirEquipment={activeEquipment.category === 'Air ULD'}
+                  overweight={isOverweight}
+                  onChangeWeight={setQuickWeightKg}
+                />
+              ) : (
+                <div className="mt-3 divide-y divide-slate-100 border-t border-slate-100">
+                  {CARGO_ITEM_CATALOG.map((item) => {
+                    const qty = quantities[item.kind] ?? 0;
+                    return (
+                      <div
+                        key={item.kind}
+                        className="flex items-center justify-between gap-3 py-2.5 first:pt-2.5 last:pb-0"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-2">
+                            <span
+                              className="h-2.5 w-2.5 shrink-0 rounded-xs"
+                              style={{ backgroundColor: item.accentColor }}
+                              aria-hidden="true"
+                            />
+                            <span className="truncate text-[13px] font-semibold text-[#182534]">
+                              {item.name}
+                            </span>
+                          </div>
+                          <p className="mt-0.5 font-mono text-xs text-[#526071] tabular-nums">
+                            {item.weightKg} kg · {Math.round(item.lengthM * 100)}×
+                            {Math.round(item.widthM * 100)}×{Math.round(item.heightM * 100)} cm
+                          </p>
+                        </div>
+
+                        <div className="flex shrink-0 items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => adjustQuantity(item.kind, -1)}
+                            disabled={qty <= 0}
+                            className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-[#183153] transition hover:border-slate-300 hover:bg-white disabled:cursor-not-allowed disabled:opacity-35"
+                            aria-label={`Kurangi ${item.name}`}
+                          >
+                            <Minus className="h-3.5 w-3.5" aria-hidden="true" />
+                          </button>
+                          <span className="w-7 text-center font-mono text-xs font-bold text-[#183153] tabular-nums">
+                            {qty}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => adjustQuantity(item.kind, 1)}
+                            disabled={qty >= 120}
+                            className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-[#183153] transition hover:border-[#183153] hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-35"
+                            aria-label={`Tambah ${item.name}`}
+                          >
+                            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
             </section>
 
             {/* Section 2: Layanan (Carrier & Transport Mode Radiogroup) */}
@@ -611,7 +753,7 @@ function CargoVisualizerWorkspace({
                   const modeStyle = getModePalette(rec.transportMode);
                   const isSelected = activeRecord.recordId === rec.recordId;
                   const rowEst = hasLoadedCargo
-                    ? computeTariffEstimate(rec, packResult.placedWeightKg)
+                    ? computeTariffEstimate(rec, effectiveWeightKg)
                     : null;
                   const rankBadge =
                     hasMultipleRecords && idx === 0
@@ -688,8 +830,8 @@ function CargoVisualizerWorkspace({
               activeRecord={activeRecord}
               activeCarrierName={activeCarrier?.carrierBrand ?? ''}
               estimate={activeEstimate}
-              overflowCount={packResult.overflowCount}
-              overweight={packResult.overweight}
+              overflowCount={activeOverflowCount}
+              overweight={isOverweight}
               recommendedEquipment={recommendedEquipment}
               onUpgradeEquipment={setSelectedSpecId}
             />
