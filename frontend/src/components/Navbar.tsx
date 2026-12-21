@@ -89,17 +89,18 @@ export default function Navbar({ routeBackHref = '/' }: NavbarProps) {
       </Link>
 
       {/* Quiet 2-Step Flow Progress (Step 2 is non-clickable from Step 1 to enforce linear flow) */}
-      <nav aria-label="Tahapan pengiriman" className="flex items-center gap-2 sm:gap-3">
+      <nav aria-label="Tahapan pengiriman" className="flex items-center gap-1.5 sm:gap-3">
         {isStageTwo ? (
           <Link
             href={routeBackHref}
-            className="group inline-flex min-h-[36px] items-center gap-1.5 rounded-lg px-2 py-1 text-xs font-medium text-slate-600 transition hover:bg-slate-100 hover:text-[#183153]"
+            aria-label="Kembali ke Pilih Rute"
+            className="group inline-flex min-h-[36px] items-center gap-1.5 rounded-lg px-1 py-1 text-xs font-medium text-slate-600 transition hover:bg-slate-100 hover:text-[#183153] sm:px-2"
           >
             <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[#edf8f2] text-[#1f7a4c]">
               <Check className="h-3 w-3" strokeWidth={2.5} aria-hidden="true" />
             </span>
             <span className="hidden sm:inline">Pilih Rute</span>
-            <span className="sm:hidden">Rute</span>
+            <span className="hidden min-[420px]:inline sm:hidden">Rute</span>
           </Link>
         ) : (
           <span
@@ -110,11 +111,11 @@ export default function Navbar({ routeBackHref = '/' }: NavbarProps) {
               1
             </span>
             <span className="hidden sm:inline">Pilih Rute</span>
-            <span className="sm:hidden">Rute</span>
+            <span className="hidden min-[420px]:inline sm:hidden">Rute</span>
           </span>
         )}
 
-        <span className="h-px w-5 bg-slate-200 sm:w-8" aria-hidden="true" />
+        <span className="h-px w-3 bg-slate-200 sm:w-8" aria-hidden="true" />
 
         <span
           aria-current={isStageTwo ? 'step' : undefined}
@@ -132,7 +133,7 @@ export default function Navbar({ routeBackHref = '/' }: NavbarProps) {
             2
           </span>
           <span className="hidden sm:inline">Muatan &amp; Harga</span>
-          <span className="sm:hidden">Muatan</span>
+          <span className="hidden min-[420px]:inline sm:hidden">Muatan</span>
         </span>
       </nav>
 

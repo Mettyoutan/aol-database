@@ -124,13 +124,13 @@ export default function CargoQuickWeightPanel({
               setIsFocused(true);
             }}
             onChange={handleNumericChange}
-            onBlur={() => {
+            onBlur={(e) => {
               setIsFocused(false);
-              commitDraft(draftValue);
+              commitDraft(e.currentTarget.value);
             }}
             onKeyDown={(e) => {
               if (e.key === 'Enter') {
-                commitDraft(draftValue);
+                commitDraft(e.currentTarget.value);
               }
             }}
             aria-invalid={overweight}
