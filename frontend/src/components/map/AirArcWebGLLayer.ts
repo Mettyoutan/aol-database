@@ -1,15 +1,16 @@
-import maplibregl, {
+import {
+  MercatorCoordinate,
   type CustomLayerInterface,
   type CustomRenderMethodInput,
   type Map as MapLibreMap,
 } from 'maplibre-gl';
 
-export interface AirArcConfig {
-  /** Elevated 3D points [lng, lat, altitudeMeters] */
+export interface RouteArcConfig {
+  /** 3D points [lng, lat, altitudeMeters] (altitudeMeters = 0 for surface sea/land corridors, > 0 for 3D air arcs) */
   points: [number, number, number][];
   /** Base RGB [0..1, 0..1, 0..1] */
   colorRgb: [number, number, number];
-  /** Highlight apex RGB [0..1, 0..1, 0..1] */
+  /** Highlight / apex RGB [0..1, 0..1, 0..1] */
   highlightRgb: [number, number, number];
   /** Width in CSS pixels */
   widthPx: number;
@@ -17,21 +18,23 @@ export interface AirArcConfig {
   reducedMotion: boolean;
 }
 
-const VERTEX_SHADER = `#version 300 es
+export type AirArcConfig = RouteArcConfig;
+
+const VERTEX_SHADER = `
 precision highp float;
 
 uniform mat4 u_matrix;
 uniform vec2 u_viewport;
 uniform float u_halfWidth;
 
-in vec3 a_pos;
-in vec3 a_prev;
-in vec3 a_next;
-in float a_side;
-in float a_progress;
+attribute vec3 a_pos;
+attribute vec3 a_prev;
+attribute vec3 a_next;
+attribute float a_side;
+attribute float a_progress;
 
-out float v_progress;
-out float v_side;
+varying float v_progress;
+varying float v_side;
 
 void main() {
   vec4 clipPos = u_matrix * vec4(a_pos, 1.0);
@@ -64,7 +67,7 @@ void main() {
 }
 `;
 
-const FRAGMENT_SHADER = `#version 300 es
+const FRAGMENT_SHADER = `
 precision highp float;
 
 uniform vec3 u_color;
@@ -72,10 +75,8 @@ uniform vec3 u_highlight;
 uniform float u_time;
 uniform float u_animated;
 
-in float v_progress;
-in float v_side;
-
-out vec4 fragColor;
+varying float v_progress;
+varying float v_side;
 
 void main() {
   float distFromCenter = abs(v_side);
@@ -102,12 +103,14 @@ void main() {
 
   float alpha = edgeAlpha * (0.94 + pulse * 0.06);
   // MapLibre expects premultiplied alpha
-  fragColor = vec4(finalRgb * alpha, alpha);
+  gl_FragColor = vec4(finalRgb * alpha, alpha);
 }
 `;
 
+type AnyWebGLContext = WebGLRenderingContext | WebGL2RenderingContext;
+
 function compileShader(
-  gl: WebGL2RenderingContext,
+  gl: AnyWebGLContext,
   type: number,
   source: string,
 ): WebGLShader | null {
@@ -123,8 +126,8 @@ function compileShader(
 }
 
 /**
- * Native MapLibre Custom WebGL2 Layer that renders elevated 3D parabolic flight arcs
- * directly in MapLibre's Mercator 3D clip space with zero external dependency overhead.
+ * Native MapLibre Custom WebGL Layer (WebGL1 & WebGL2 compatible) rendering elevated
+ * 3D parabolic flight arcs directly in MapLibre's Mercator 3D clip space.
  */
 export class AirArcWebGLLayer implements CustomLayerInterface {
   public readonly id = 'nusantara-3d-air-arc';
@@ -132,14 +135,19 @@ export class AirArcWebGLLayer implements CustomLayerInterface {
   public readonly renderingMode = '3d' as const;
 
   private map: MapLibreMap | null = null;
-  private gl: WebGL2RenderingContext | null = null;
+  private gl: AnyWebGLContext | null = null;
   private program: WebGLProgram | null = null;
-  private vao: WebGLVertexArrayObject | null = null;
   private buffer: WebGLBuffer | null = null;
   private vertexCount = 0;
   private startTime = performance.now();
 
   private config: AirArcConfig | null = null;
+
+  private aPos = -1;
+  private aPrev = -1;
+  private aNext = -1;
+  private aSide = -1;
+  private aProgress = -1;
 
   private uMatrix: WebGLUniformLocation | null = null;
   private uViewport: WebGLUniformLocation | null = null;
@@ -155,7 +163,7 @@ export class AirArcWebGLLayer implements CustomLayerInterface {
     this.map?.triggerRepaint();
   }
 
-  public onAdd(map: MapLibreMap, gl: WebGL2RenderingContext) {
+  public onAdd(map: MapLibreMap, gl: AnyWebGLContext) {
     this.map = map;
     this.gl = gl;
 
@@ -177,6 +185,12 @@ export class AirArcWebGLLayer implements CustomLayerInterface {
     }
 
     this.program = program;
+    this.aPos = gl.getAttribLocation(program, 'a_pos');
+    this.aPrev = gl.getAttribLocation(program, 'a_prev');
+    this.aNext = gl.getAttribLocation(program, 'a_next');
+    this.aSide = gl.getAttribLocation(program, 'a_side');
+    this.aProgress = gl.getAttribLocation(program, 'a_progress');
+
     this.uMatrix = gl.getUniformLocation(program, 'u_matrix');
     this.uViewport = gl.getUniformLocation(program, 'u_viewport');
     this.uHalfWidth = gl.getUniformLocation(program, 'u_halfWidth');
@@ -185,32 +199,7 @@ export class AirArcWebGLLayer implements CustomLayerInterface {
     this.uTime = gl.getUniformLocation(program, 'u_time');
     this.uAnimated = gl.getUniformLocation(program, 'u_animated');
 
-    this.vao = gl.createVertexArray();
     this.buffer = gl.createBuffer();
-
-    const aPos = gl.getAttribLocation(program, 'a_pos');
-    const aPrev = gl.getAttribLocation(program, 'a_prev');
-    const aNext = gl.getAttribLocation(program, 'a_next');
-    const aSide = gl.getAttribLocation(program, 'a_side');
-    const aProgress = gl.getAttribLocation(program, 'a_progress');
-
-    gl.bindVertexArray(this.vao);
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.buffer);
-    const stride = 11 * 4;
-    gl.enableVertexAttribArray(aPos);
-    gl.vertexAttribPointer(aPos, 3, gl.FLOAT, false, stride, 0);
-    gl.enableVertexAttribArray(aPrev);
-    gl.vertexAttribPointer(aPrev, 3, gl.FLOAT, false, stride, 3 * 4);
-    gl.enableVertexAttribArray(aNext);
-    gl.vertexAttribPointer(aNext, 3, gl.FLOAT, false, stride, 6 * 4);
-    gl.enableVertexAttribArray(aSide);
-    gl.vertexAttribPointer(aSide, 1, gl.FLOAT, false, stride, 9 * 4);
-    gl.enableVertexAttribArray(aProgress);
-    gl.vertexAttribPointer(aProgress, 1, gl.FLOAT, false, stride, 10 * 4);
-
-    gl.bindVertexArray(null);
-    gl.bindBuffer(gl.ARRAY_BUFFER, null);
-
     this.uploadGeometry();
   }
 
@@ -222,12 +211,11 @@ export class AirArcWebGLLayer implements CustomLayerInterface {
     }
 
     const merc = this.config.points.map(([lng, lat, alt]) => {
-      const m = maplibregl.MercatorCoordinate.fromLngLat([lng, lat], alt);
+      const m = MercatorCoordinate.fromLngLat([lng, lat], alt);
       return [m.x, m.y, m.z] as [number, number, number];
     });
 
     const n = merc.length;
-    // Triangle strip: 2 vertices per sample point, 11 floats per vertex
     const data = new Float32Array(n * 2 * 11);
     let offset = 0;
 
@@ -258,14 +246,36 @@ export class AirArcWebGLLayer implements CustomLayerInterface {
     this.vertexCount = n * 2;
   }
 
-  public render(gl: WebGL2RenderingContext, options: CustomRenderMethodInput) {
-    if (!this.program || !this.vao || !this.config || this.vertexCount < 4) return;
+  public render(gl: AnyWebGLContext, options: CustomRenderMethodInput) {
+    if (!this.program || !this.buffer || !this.config || this.vertexCount < 4) return;
 
     const matrix = options.defaultProjectionData?.mainMatrix ?? options.modelViewProjectionMatrix;
     if (!matrix) return;
 
     gl.useProgram(this.program);
-    gl.bindVertexArray(this.vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.buffer);
+
+    const stride = 11 * 4;
+    if (this.aPos >= 0) {
+      gl.enableVertexAttribArray(this.aPos);
+      gl.vertexAttribPointer(this.aPos, 3, gl.FLOAT, false, stride, 0);
+    }
+    if (this.aPrev >= 0) {
+      gl.enableVertexAttribArray(this.aPrev);
+      gl.vertexAttribPointer(this.aPrev, 3, gl.FLOAT, false, stride, 3 * 4);
+    }
+    if (this.aNext >= 0) {
+      gl.enableVertexAttribArray(this.aNext);
+      gl.vertexAttribPointer(this.aNext, 3, gl.FLOAT, false, stride, 6 * 4);
+    }
+    if (this.aSide >= 0) {
+      gl.enableVertexAttribArray(this.aSide);
+      gl.vertexAttribPointer(this.aSide, 1, gl.FLOAT, false, stride, 9 * 4);
+    }
+    if (this.aProgress >= 0) {
+      gl.enableVertexAttribArray(this.aProgress);
+      gl.vertexAttribPointer(this.aProgress, 1, gl.FLOAT, false, stride, 10 * 4);
+    }
 
     const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
     const width = gl.drawingBufferWidth;
@@ -273,7 +283,7 @@ export class AirArcWebGLLayer implements CustomLayerInterface {
 
     gl.uniformMatrix4fv(this.uMatrix, false, matrix as Float32List);
     gl.uniform2f(this.uViewport, width, height);
-    gl.uniform1f(this.uHalfWidth, (this.config.widthPx * dpr) * 0.5);
+    gl.uniform1f(this.uHalfWidth, this.config.widthPx * dpr * 0.5);
     gl.uniform3fv(this.uColor, this.config.colorRgb);
     gl.uniform3fv(this.uHighlight, this.config.highlightRgb);
 
@@ -287,20 +297,18 @@ export class AirArcWebGLLayer implements CustomLayerInterface {
 
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, this.vertexCount);
 
-    gl.bindVertexArray(null);
+    gl.bindBuffer(gl.ARRAY_BUFFER, null);
 
     if (!this.config.reducedMotion) {
       this.map?.triggerRepaint();
     }
   }
 
-  public onRemove(_map: MapLibreMap, gl: WebGL2RenderingContext) {
+  public onRemove(_map: MapLibreMap, gl: AnyWebGLContext) {
     if (this.program) gl.deleteProgram(this.program);
     if (this.buffer) gl.deleteBuffer(this.buffer);
-    if (this.vao) gl.deleteVertexArray(this.vao);
     this.program = null;
     this.buffer = null;
-    this.vao = null;
     this.map = null;
     this.gl = null;
   }
