@@ -71,24 +71,32 @@ function buildCargoUnitMesh(unit: PlacedCargoUnit): THREE.Group {
   const g = new THREE.Group();
 
   if (kind === 'pallet') {
-    // Wooden Euro pallet base: 3 runners + 5 top deck slats
+    // Wooden Euro pallet base: proportional runners + top deck slats (guarded for short custom pallets)
+    const baseH = Math.min(0.13, H * 0.28);
+    const runnerH = Math.min(0.09, baseH * 0.7);
+    const slatH = Math.max(0.008, baseH - runnerH);
+    const runnerW = Math.min(0.09, W * 0.2);
+    const slatL = Math.min(0.16, L * 0.16);
+    const zInset = Math.min(0.05, Math.max(0, W / 2 - runnerW / 2));
+
     const woodMat = new THREE.MeshStandardMaterial({ color: 0xc2955d, roughness: 0.85 });
-    const runnerGeo = new THREE.BoxGeometry(L, 0.09, 0.09);
-    for (const zOff of [-W / 2 + 0.05, 0, W / 2 - 0.05]) {
+    const runnerGeo = new THREE.BoxGeometry(L, runnerH, runnerW);
+    for (const zOff of [-W / 2 + zInset, 0, W / 2 - zInset]) {
       const runner = new THREE.Mesh(runnerGeo, woodMat);
-      runner.position.set(0, -H / 2 + 0.045, zOff);
+      runner.position.set(0, -H / 2 + runnerH / 2, zOff);
       runner.castShadow = true;
       g.add(runner);
     }
-    const slatGeo = new THREE.BoxGeometry(0.16, 0.03, W);
+    const slatGeo = new THREE.BoxGeometry(slatL, slatH, W);
+    const slatSpan = Math.max(0, L - slatL);
     for (let i = 0; i < 5; i++) {
       const slat = new THREE.Mesh(slatGeo, woodMat);
-      slat.position.set(-L / 2 + 0.1 + (i * (L - 0.2)) / 4, -H / 2 + 0.105, 0);
+      slat.position.set(-slatSpan / 2 + (i * slatSpan) / 4, -H / 2 + runnerH + slatH / 2, 0);
       g.add(slat);
     }
 
-    // Stacked shrink-wrapped cargo block resting on the pallet
-    const cargoH = H - 0.13;
+    // Stacked shrink-wrapped cargo block resting cleanly on the pallet base
+    const cargoH = Math.max(0.02, H - baseH);
     const cargoGeo = new THREE.BoxGeometry(L * 0.94, cargoH, W * 0.92);
     const cargoMat = new THREE.MeshStandardMaterial({
       color: 0xd6b184,
@@ -96,7 +104,7 @@ function buildCargoUnitMesh(unit: PlacedCargoUnit): THREE.Group {
       metalness: 0.05,
     });
     const cargoMesh = new THREE.Mesh(cargoGeo, cargoMat);
-    cargoMesh.position.set(0, -H / 2 + 0.13 + cargoH / 2, 0);
+    cargoMesh.position.set(0, -H / 2 + baseH + cargoH / 2, 0);
     cargoMesh.castShadow = true;
     cargoMesh.receiveShadow = true;
     cargoMesh.userData = { unit };
@@ -104,7 +112,8 @@ function buildCargoUnitMesh(unit: PlacedCargoUnit): THREE.Group {
 
     // Subtle tension straps around the wrapped load
     const strapMat = new THREE.MeshStandardMaterial({ color: 0x183153, roughness: 0.5 });
-    const strapGeo = new THREE.BoxGeometry(0.03, cargoH + 0.01, W * 0.935);
+    const strapW = Math.min(0.03, L * 0.04);
+    const strapGeo = new THREE.BoxGeometry(strapW, cargoH + Math.min(0.01, cargoH * 0.1), W * 0.935);
     for (const xOff of [-L * 0.26, L * 0.26]) {
       const strap = new THREE.Mesh(strapGeo, strapMat);
       strap.position.set(xOff, cargoMesh.position.y, 0);
@@ -120,8 +129,8 @@ function buildCargoUnitMesh(unit: PlacedCargoUnit): THREE.Group {
   }
 
   if (kind === 'drum') {
-    // Realistic 200L steel industrial drum with rolling hoops & bung caps
-    const radius = Math.min(L, W) * 0.47;
+    // Realistic 200L steel industrial drum with proportional rolling hoops
+    const radius = Math.max(0.03, Math.min(L, W) * 0.47);
     const bodyGeo = new THREE.CylinderGeometry(radius, radius, H * 0.96, 20);
     const drumMat = new THREE.MeshStandardMaterial({
       color: 0x1d5b8c,
@@ -140,7 +149,9 @@ function buildCargoUnitMesh(unit: PlacedCargoUnit): THREE.Group {
       roughness: 0.35,
       metalness: 0.65,
     });
-    const hoopGeo = new THREE.TorusGeometry(radius + 0.008, 0.014, 8, 20);
+    const hoopTube = Math.min(0.014, Math.min(radius, H) * 0.08);
+    const hoopOffset = Math.min(0.008, radius * 0.06);
+    const hoopGeo = new THREE.TorusGeometry(radius + hoopOffset, hoopTube, 8, 20);
     for (const yOff of [-H * 0.44, -H * 0.14, H * 0.14, H * 0.44]) {
       const hoop = new THREE.Mesh(hoopGeo, hoopMat);
       hoop.rotation.x = Math.PI / 2;
@@ -149,9 +160,10 @@ function buildCargoUnitMesh(unit: PlacedCargoUnit): THREE.Group {
     }
 
     // Center white hazard/spec stripe
+    const bandOffset = Math.min(0.004, radius * 0.03);
     const bandGeo = new THREE.CylinderGeometry(
-      radius + 0.004,
-      radius + 0.004,
+      radius + bandOffset,
+      radius + bandOffset,
       H * 0.22,
       20,
       1,
@@ -163,8 +175,14 @@ function buildCargoUnitMesh(unit: PlacedCargoUnit): THREE.Group {
   }
 
   if (kind === 'crate') {
-    // Heavy wooden machinery crate with exposed outer timber battens
-    const innerGeo = new THREE.BoxGeometry(L * 0.94, H * 0.94, W * 0.94);
+    // Heavy wooden machinery crate with proportional outer timber battens
+    const rail = Math.min(0.08, Math.min(L, W, H) * 0.14);
+    const railDepth = Math.min(0.06, Math.min(L, W, H) * 0.11);
+    const innerGeo = new THREE.BoxGeometry(
+      Math.max(0.02, L * 0.94),
+      Math.max(0.02, H * 0.94),
+      Math.max(0.02, W * 0.94),
+    );
     const innerMat = new THREE.MeshStandardMaterial({ color: 0xb68b52, roughness: 0.85 });
     const inner = new THREE.Mesh(innerGeo, innerMat);
     inner.castShadow = true;
@@ -173,17 +191,17 @@ function buildCargoUnitMesh(unit: PlacedCargoUnit): THREE.Group {
     g.add(inner);
 
     const frameMat = new THREE.MeshStandardMaterial({ color: 0x8a6230, roughness: 0.9 });
-    const hRailL = new THREE.BoxGeometry(L, 0.08, 0.06);
-    for (const yOff of [-H / 2 + 0.04, 0, H / 2 - 0.04]) {
-      for (const zOff of [-W / 2 + 0.03, W / 2 - 0.03]) {
-        const rail = new THREE.Mesh(hRailL, frameMat);
-        rail.position.set(0, yOff, zOff);
-        g.add(rail);
+    const hRailL = new THREE.BoxGeometry(L, rail, railDepth);
+    for (const yOff of [-H / 2 + rail / 2, 0, H / 2 - rail / 2]) {
+      for (const zOff of [-W / 2 + railDepth / 2, W / 2 - railDepth / 2]) {
+        const railMesh = new THREE.Mesh(hRailL, frameMat);
+        railMesh.position.set(0, yOff, zOff);
+        g.add(railMesh);
       }
     }
-    const vPost = new THREE.BoxGeometry(0.08, H, 0.08);
-    for (const xOff of [-L / 2 + 0.04, L / 2 - 0.04]) {
-      for (const zOff of [-W / 2 + 0.04, W / 2 - 0.04]) {
+    const vPost = new THREE.BoxGeometry(rail, H, rail);
+    for (const xOff of [-L / 2 + rail / 2, L / 2 - rail / 2]) {
+      for (const zOff of [-W / 2 + rail / 2, W / 2 - rail / 2]) {
         const post = new THREE.Mesh(vPost, frameMat);
         post.position.set(xOff, 0, zOff);
         g.add(post);
@@ -193,7 +211,8 @@ function buildCargoUnitMesh(unit: PlacedCargoUnit): THREE.Group {
   }
 
   if (kind === 'coldbox') {
-    // Insulated arctic-white thermal chest with sea-teal lid seam & clasps
+    // Insulated arctic-white thermal chest with sea-teal lid seam (proportional overhang)
+    const lidOverhang = Math.min(0.015, Math.min(L, W) * 0.06);
     const boxGeo = new THREE.BoxGeometry(L, H * 0.82, W);
     const whiteMat = new THREE.MeshStandardMaterial({
       color: 0xf2f7f9,
@@ -207,7 +226,7 @@ function buildCargoUnitMesh(unit: PlacedCargoUnit): THREE.Group {
     body.userData = { unit };
     g.add(body);
 
-    const lidGeo = new THREE.BoxGeometry(L + 0.015, H * 0.18, W + 0.015);
+    const lidGeo = new THREE.BoxGeometry(L + lidOverhang, H * 0.18, W + lidOverhang);
     const lidMat = new THREE.MeshStandardMaterial({ color: 0x0e7490, roughness: 0.4 });
     const lid = new THREE.Mesh(lidGeo, lidMat);
     lid.position.y = H * 0.41;
@@ -223,7 +242,7 @@ function buildCargoUnitMesh(unit: PlacedCargoUnit): THREE.Group {
     return g;
   }
 
-  // Default: 'carton' — Export corrugated carton with top tape seam & white shipping label
+  // Default: 'carton' — Export corrugated carton with proportional tape seam & shipping label
   const cartonGeo = new THREE.BoxGeometry(L, H, W);
   const cartonMat = new THREE.MeshStandardMaterial({ color: 0xcf9f6e, roughness: 0.82 });
   const carton = new THREE.Mesh(cartonGeo, cartonMat);
@@ -232,16 +251,18 @@ function buildCargoUnitMesh(unit: PlacedCargoUnit): THREE.Group {
   carton.userData = { unit };
   g.add(carton);
 
-  const tapeGeo = new THREE.BoxGeometry(L * 0.99, 0.008, 0.055);
+  const tapeH = Math.min(0.008, Math.max(0.002, H * 0.025));
+  const tapeW = Math.min(0.055, W * 0.22);
+  const tapeGeo = new THREE.BoxGeometry(L * 0.99, tapeH, tapeW);
   const tapeMat = new THREE.MeshStandardMaterial({ color: 0xe6cfa8, roughness: 0.4 });
   const tape = new THREE.Mesh(tapeGeo, tapeMat);
-  tape.position.y = H / 2 + 0.004;
+  tape.position.y = H / 2 + tapeH / 2;
   g.add(tape);
 
   const labelGeo = new THREE.PlaneGeometry(L * 0.32, H * 0.32);
   const labelMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
   const label = new THREE.Mesh(labelGeo, labelMat);
-  label.position.set(-L * 0.2, H * 0.12, W / 2 + 0.004);
+  label.position.set(-L * 0.2, H * 0.12, W / 2 + Math.min(0.004, W * 0.015));
   g.add(label);
 
   g.add(
@@ -710,21 +731,31 @@ export default function AccurateCargoScene({
 
   return (
     <div ref={containerRef} className="relative h-full w-full overflow-hidden bg-[#f3f0e8]">
-      {/* Unit Hover Tooltip */}
+      {/* Unit Hover Tooltip (reflects custom item name, weight, and dimensions) */}
       {hoveredUnit && (
         <div
           className="pointer-events-none absolute z-30 -translate-x-1/2 -translate-y-full rounded-lg border border-[#183153] bg-[#183153] px-3 py-2 text-xs text-white shadow-lg"
           style={{ left: hoveredUnit.x, top: Math.max(60, hoveredUnit.y - 12) }}
         >
-          <div className="font-semibold">{hoveredUnit.unit.template.name}</div>
+          <div className="flex items-center gap-1.5 font-semibold">
+            <span>{hoveredUnit.unit.item.name}</span>
+            {hoveredUnit.unit.item.isCustom && (
+              <span className="rounded bg-white/15 px-1.5 py-0.5 text-[11px] font-medium text-[#e2e8f0]">
+                Custom
+              </span>
+            )}
+          </div>
           <div className="mt-0.5 font-mono text-xs text-[#cbd8e6] tabular-nums">
-            {hoveredUnit.unit.template.lengthM.toFixed(2)} ×{' '}
-            {hoveredUnit.unit.template.widthM.toFixed(2)} ×{' '}
-            {hoveredUnit.unit.template.heightM.toFixed(2)} m ·{' '}
-            {hoveredUnit.unit.template.weightKg.toLocaleString('id-ID')} kg
+            {hoveredUnit.unit.item.lengthM.toFixed(2)} ×{' '}
+            {hoveredUnit.unit.item.widthM.toFixed(2)} ×{' '}
+            {hoveredUnit.unit.item.heightM.toFixed(2)} m ·{' '}
+            {hoveredUnit.unit.item.weightKg.toLocaleString('id-ID')} kg
           </div>
           <div className="mt-0.5 font-mono text-xs text-[#f4b084] tabular-nums">
-            Lapisan #{hoveredUnit.unit.layerIndex}
+            {Math.round(hoveredUnit.unit.item.lengthM * 100)}×
+            {Math.round(hoveredUnit.unit.item.widthM * 100)}×
+            {Math.round(hoveredUnit.unit.item.heightM * 100)} cm · Lapisan #
+            {hoveredUnit.unit.layerIndex}
           </div>
         </div>
       )}

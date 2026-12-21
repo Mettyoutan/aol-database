@@ -452,6 +452,99 @@ export function createDefaultManifestItems(): CargoManifestItem[] {
   }));
 }
 
+export function mergeSimulatedManifestWithDefaults(
+  simulated: CargoManifestItem[],
+): CargoManifestItem[] {
+  const qtyById = new Map<string, number>();
+  for (const item of simulated) {
+    qtyById.set(item.id, Math.max(0, Math.floor(item.quantity ?? 0)));
+  }
+  return createDefaultManifestItems().map((preset) => ({
+    ...preset,
+    quantity: qtyById.get(preset.id) ?? 0,
+  }));
+}
+
+export function isPresetItemModified(item: CargoManifestItem): boolean {
+  if (item.isCustom) return false;
+  const base = CATALOG_BY_KIND.get(item.kind);
+  if (!base) return false;
+  return (
+    item.name !== base.name ||
+    item.weightKg !== base.weightKg ||
+    Math.abs(item.lengthM - base.lengthM) > 1e-4 ||
+    Math.abs(item.widthM - base.widthM) > 1e-4 ||
+    Math.abs(item.heightM - base.heightM) > 1e-4
+  );
+}
+
+export function resetPresetManifestItem(item: CargoManifestItem): CargoManifestItem {
+  const base = CATALOG_BY_KIND.get(item.kind);
+  if (!base) return item;
+  return {
+    ...item,
+    name: base.name,
+    lengthM: base.lengthM,
+    widthM: base.widthM,
+    heightM: base.heightM,
+    weightKg: base.weightKg,
+    maxStack: base.maxStack,
+    accentColor: base.accentColor,
+    isCustom: false,
+  };
+}
+
+export function getPresetChipLabel(kind: CargoItemKind): string {
+  switch (kind) {
+    case 'pallet':
+      return 'Palet Euro';
+    case 'carton':
+      return 'Kardus';
+    case 'drum':
+      return 'Drum 200L';
+    case 'crate':
+      return 'Peti Kayu';
+    case 'coldbox':
+      return 'Boks Dingin';
+  }
+}
+
+export function getShapeLabel(kind: CargoItemKind): string {
+  switch (kind) {
+    case 'pallet':
+      return 'Palet';
+    case 'carton':
+      return 'Kardus';
+    case 'drum':
+      return 'Drum';
+    case 'crate':
+      return 'Peti Kayu';
+    case 'coldbox':
+      return 'Boks Dingin';
+  }
+}
+
+export function doesItemExceedEquipment(
+  lengthCm: number,
+  widthCm: number,
+  heightCm: number,
+  equipment: EquipmentSpec,
+): boolean {
+  const wallMargin = 0.05;
+  const isAirUld = equipment.category === 'Air ULD';
+  const usableL = equipment.lengthM - wallMargin * 2;
+  const usableW = isAirUld
+    ? equipment.widthM - wallMargin * 2 - 0.16
+    : equipment.widthM - wallMargin * 2;
+  const usableH = equipment.heightM - 0.08;
+
+  const lengthM = lengthCm / 100;
+  const widthM = widthCm / 100;
+  const heightM = heightCm / 100;
+
+  return lengthM > usableL + 1e-6 || widthM > usableW + 1e-6 || heightM > usableH + 1e-6;
+}
+
 export function manifestItemsFromQuantities(
   quantities: CargoLoadQuantities,
 ): CargoManifestItem[] {

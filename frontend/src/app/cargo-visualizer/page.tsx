@@ -9,21 +9,20 @@ import {
   ArrowRight,
   CheckCircle2,
   MapPin,
-  Minus,
-  Plus,
   RotateCcw,
 } from 'lucide-react';
 import Navbar from '@/components/Navbar';
 import AccurateCargoScene from '@/components/visualizer/AccurateCargoScene';
+import CargoDetailManifestPanel from '@/components/visualizer/CargoDetailManifestPanel';
 import CargoQuickWeightPanel from '@/components/visualizer/CargoQuickWeightPanel';
 import ContainerPickerHeader from '@/components/visualizer/ContainerPickerHeader';
 import Stage2PriceFooter from '@/components/visualizer/Stage2PriceFooter';
 import {
-  CARGO_ITEM_CATALOG,
   EQUIPMENT_SPECS,
   SHIPMENT_RECORDS,
   buildSimulatedManifestForWeight,
   computeTariffEstimate,
+  createDefaultManifestItems,
   findRecommendedEquipment,
   formatIdr,
   formatLeadTime,
@@ -36,30 +35,19 @@ import {
   getOriginHubByCode,
   haversineKm,
   isEquipmentCompatibleWithMode,
-  packCargoIntoContainer,
+  mergeSimulatedManifestWithDefaults,
   packCargoItemsIntoContainer,
   parseLeadTimeDays,
-  type CargoItemKind,
-  type CargoLoadQuantities,
-  type EquipmentSpec,
+  type CargoManifestItem,
   type ShipmentRecord,
 } from '@/lib/cargoData';
 
 type CargoInputMode = 'quick' | 'detail';
 
-const EMPTY_QUANTITIES: CargoLoadQuantities = {
-  pallet: 0,
-  carton: 0,
-  drum: 0,
-  crate: 0,
-  coldbox: 0,
-};
-
-function starterManifestForEquipment(equipment: EquipmentSpec): CargoLoadQuantities {
-  if (equipment.category === 'Air ULD') {
-    return { pallet: 0, carton: 6, drum: 0, crate: 0, coldbox: 0 };
-  }
-  return { pallet: 1, carton: 4, drum: 0, crate: 0, coldbox: 0 };
+function clampQuickWeight(raw: number): number {
+  if (!Number.isFinite(raw) || raw < 1) return 1;
+  if (raw > 30000) return 30000;
+  return Math.round(raw);
 }
 
 function parseInitialWeightParam(raw: string | null): number | null {
@@ -167,9 +155,20 @@ function CargoVisualizerWorkspace({
     if (routeContext.weightParam !== null) return routeContext.weightParam;
     return getDefaultQuickWeightKg(defaultRecord?.transportMode ?? 'Laut');
   });
-  const [quantities, setQuantities] = useState<CargoLoadQuantities>(() =>
-    starterManifestForEquipment(initialEquipment),
-  );
+  const [hasUserEditedDetail, setHasUserEditedDetail] = useState<boolean>(false);
+  const [detailItems, setDetailItems] = useState<CargoManifestItem[]>(() => {
+    const startWeight =
+      routeContext.weightParam !== null
+        ? routeContext.weightParam
+        : getDefaultQuickWeightKg(defaultRecord?.transportMode ?? 'Laut');
+    return mergeSimulatedManifestWithDefaults(
+      buildSimulatedManifestForWeight(
+        startWeight,
+        initialEquipment,
+        defaultRecord?.transportMode ?? 'Laut',
+      ),
+    );
+  });
 
   const carrierRowRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
@@ -201,8 +200,13 @@ function CargoVisualizerWorkspace({
     if (cargoMode === 'quick' && simulatedItems) {
       return packCargoItemsIntoContainer(activeEquipment, simulatedItems);
     }
-    return packCargoIntoContainer(activeEquipment, quantities);
-  }, [cargoMode, simulatedItems, activeEquipment, quantities]);
+    return packCargoItemsIntoContainer(activeEquipment, detailItems);
+  }, [cargoMode, simulatedItems, activeEquipment, detailItems]);
+
+  const totalDetailUnits = useMemo(
+    () => detailItems.reduce((sum, item) => sum + Math.max(0, Math.floor(item.quantity)), 0),
+    [detailItems],
+  );
 
   // Exact effective weight: quickWeightKg in Cepat (kg) mode; placedWeightKg in Detail Barang mode
   const effectiveWeightKg = cargoMode === 'quick' ? quickWeightKg : packResult.placedWeightKg;
@@ -248,7 +252,7 @@ function CargoVisualizerWorkspace({
     }
     return findRecommendedEquipment(
       packResult.totalWeightKg,
-      quantities,
+      detailItems,
       activeRecord.transportMode,
       activeEquipment.specId,
     );
@@ -259,9 +263,60 @@ function CargoVisualizerWorkspace({
     cargoMode,
     quickWeightKg,
     packResult.totalWeightKg,
-    quantities,
+    detailItems,
     activeEquipment.specId,
   ]);
+
+  const handleSwitchCargoMode = (nextMode: CargoInputMode) => {
+    if (nextMode === cargoMode) return;
+
+    if (nextMode === 'detail') {
+      // Cepat -> Detail: seed only if user has not customized detail manifest
+      if (!hasUserEditedDetail && prePackRecord) {
+        const seeded = mergeSimulatedManifestWithDefaults(
+          buildSimulatedManifestForWeight(
+            quickWeightKg,
+            activeEquipment,
+            prePackRecord.transportMode,
+          ),
+        );
+        setDetailItems(seeded);
+      }
+      setCargoMode('detail');
+      return;
+    }
+
+    // Detail -> Cepat: keep user detail edits in memory, sync quickWeightKg when detail weight > 0
+    const detailTotalWeight = detailItems.reduce(
+      (sum, item) => sum + item.weightKg * Math.max(0, Math.floor(item.quantity)),
+      0,
+    );
+    if (detailTotalWeight > 0) {
+      setQuickWeightKg(clampQuickWeight(detailTotalWeight));
+    }
+    setCargoMode('quick');
+  };
+
+  const handleChangeDetailItems = (nextItems: CargoManifestItem[], markEdited = true) => {
+    setDetailItems(nextItems);
+    if (markEdited) {
+      setHasUserEditedDetail(true);
+    }
+  };
+
+  const handleSeedDetailFromQuick = () => {
+    const mode = prePackRecord?.transportMode ?? 'Laut';
+    const seeded = mergeSimulatedManifestWithDefaults(
+      buildSimulatedManifestForWeight(quickWeightKg, activeEquipment, mode),
+    );
+    setDetailItems(seeded);
+    setHasUserEditedDetail(false);
+  };
+
+  const handleClearDetail = () => {
+    setDetailItems(createDefaultManifestItems());
+    setHasUserEditedDetail(true);
+  };
 
   const handleSelectCarrier = (rec: ShipmentRecord) => {
     setSelectedRecordId(rec.recordId);
@@ -269,7 +324,7 @@ function CargoVisualizerWorkspace({
     if (!currentSpec || !isEquipmentCompatibleWithMode(currentSpec, rec.transportMode)) {
       const compatible = getDefaultCompatibleEquipment(
         rec.transportMode,
-        cargoMode === 'detail' ? quantities : null,
+        cargoMode === 'detail' ? detailItems : null,
         cargoMode === 'quick' ? quickWeightKg : packResult.totalWeightKg,
       );
       setSelectedSpecId(compatible.specId);
@@ -289,13 +344,6 @@ function CargoVisualizerWorkspace({
       handleSelectCarrier(sortedRecords[prev]);
       carrierRowRefs.current[prev]?.focus();
     }
-  };
-
-  const adjustQuantity = (kind: CargoItemKind, delta: number) => {
-    setQuantities((prev) => ({
-      ...prev,
-      [kind]: Math.max(0, Math.min(120, (prev[kind] ?? 0) + delta)),
-    }));
   };
 
   const routeBackHref =
@@ -516,7 +564,7 @@ function CargoVisualizerWorkspace({
                       <span>Simulasi otomatis</span>
                       <button
                         type="button"
-                        onClick={() => setCargoMode('detail')}
+                        onClick={() => handleSwitchCargoMode('detail')}
                         className="font-medium text-[#183153] underline decoration-slate-300 underline-offset-2 transition hover:text-[#b34220] hover:decoration-[#b34220]"
                       >
                         Atur detail barang →
@@ -576,25 +624,16 @@ function CargoVisualizerWorkspace({
                   Muatan
                 </h2>
 
-                {cargoMode === 'detail' &&
-                  (packResult.requestedCount > 0 ? (
-                    <button
-                      type="button"
-                      onClick={() => setQuantities(EMPTY_QUANTITIES)}
-                      className="inline-flex min-h-[28px] items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-[#526071] transition hover:bg-slate-100 hover:text-[#182534]"
-                    >
-                      <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                      Kosongkan
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => setQuantities(starterManifestForEquipment(activeEquipment))}
-                      className="min-h-[28px] rounded-md px-2 py-1 text-xs font-semibold text-[#183153] transition hover:bg-slate-100"
-                    >
-                      Isi contoh
-                    </button>
-                  ))}
+                {cargoMode === 'detail' && totalDetailUnits > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleClearDetail}
+                    className="inline-flex min-h-[28px] items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-[#526071] transition hover:bg-slate-100 hover:text-[#182534]"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                    Kosongkan
+                  </button>
+                )}
               </div>
 
               {/* Mode Switcher */}
@@ -607,7 +646,7 @@ function CargoVisualizerWorkspace({
                   type="button"
                   role="tab"
                   aria-selected={cargoMode === 'quick'}
-                  onClick={() => setCargoMode('quick')}
+                  onClick={() => handleSwitchCargoMode('quick')}
                   className={`min-h-[32px] rounded-md px-2.5 py-1 transition ${
                     cargoMode === 'quick'
                       ? 'bg-white font-semibold text-[#183153] shadow-xs'
@@ -620,7 +659,7 @@ function CargoVisualizerWorkspace({
                   type="button"
                   role="tab"
                   aria-selected={cargoMode === 'detail'}
-                  onClick={() => setCargoMode('detail')}
+                  onClick={() => handleSwitchCargoMode('detail')}
                   className={`min-h-[32px] rounded-md px-2.5 py-1 transition ${
                     cargoMode === 'detail'
                       ? 'bg-white font-semibold text-[#183153] shadow-xs'
@@ -641,58 +680,21 @@ function CargoVisualizerWorkspace({
                   onChangeWeight={setQuickWeightKg}
                 />
               ) : (
-                <div className="mt-3 divide-y divide-slate-100 border-t border-slate-100">
-                  {CARGO_ITEM_CATALOG.map((item) => {
-                    const qty = quantities[item.kind] ?? 0;
-                    return (
-                      <div
-                        key={item.kind}
-                        className="flex items-center justify-between gap-3 py-2.5 first:pt-2.5 last:pb-0"
-                      >
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-2">
-                            <span
-                              className="h-2.5 w-2.5 shrink-0 rounded-xs"
-                              style={{ backgroundColor: item.accentColor }}
-                              aria-hidden="true"
-                            />
-                            <span className="truncate text-[13px] font-semibold text-[#182534]">
-                              {item.name}
-                            </span>
-                          </div>
-                          <p className="mt-0.5 font-mono text-xs text-[#526071] tabular-nums">
-                            {item.weightKg} kg · {Math.round(item.lengthM * 100)}×
-                            {Math.round(item.widthM * 100)}×{Math.round(item.heightM * 100)} cm
-                          </p>
-                        </div>
-
-                        <div className="flex shrink-0 items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => adjustQuantity(item.kind, -1)}
-                            disabled={qty <= 0}
-                            className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-[#183153] transition hover:border-slate-300 hover:bg-white disabled:cursor-not-allowed disabled:opacity-35"
-                            aria-label={`Kurangi ${item.name}`}
-                          >
-                            <Minus className="h-3.5 w-3.5" aria-hidden="true" />
-                          </button>
-                          <span className="w-7 text-center font-mono text-xs font-bold text-[#183153] tabular-nums">
-                            {qty}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => adjustQuantity(item.kind, 1)}
-                            disabled={qty >= 120}
-                            className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-[#183153] transition hover:border-[#183153] hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-35"
-                            aria-label={`Tambah ${item.name}`}
-                          >
-                            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                          </button>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
+                <CargoDetailManifestPanel
+                  items={detailItems}
+                  activeEquipment={activeEquipment}
+                  totalUnits={totalDetailUnits}
+                  totalManifestWeightKg={packResult.totalWeightKg}
+                  placedWeightKg={packResult.placedWeightKg}
+                  overflowCount={packResult.overflowCount}
+                  recommendedEquipment={recommendedEquipment}
+                  hasUserEditedDetail={hasUserEditedDetail}
+                  quickWeightKg={quickWeightKg}
+                  onChangeItems={handleChangeDetailItems}
+                  onSeedExample={handleSeedDetailFromQuick}
+                  onApplyQuickEstimate={handleSeedDetailFromQuick}
+                  onUpgradeEquipment={setSelectedSpecId}
+                />
               )}
             </section>
 
@@ -832,6 +834,8 @@ function CargoVisualizerWorkspace({
               estimate={activeEstimate}
               overflowCount={activeOverflowCount}
               overweight={isOverweight}
+              totalManifestWeightKg={cargoMode === 'detail' ? packResult.totalWeightKg : undefined}
+              placedWeightKg={cargoMode === 'detail' ? packResult.placedWeightKg : undefined}
               recommendedEquipment={recommendedEquipment}
               onUpgradeEquipment={setSelectedSpecId}
             />

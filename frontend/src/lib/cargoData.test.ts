@@ -4,17 +4,23 @@ import {
   EQUIPMENT_SPECS,
   buildSimulatedManifestForWeight,
   createDefaultManifestItems,
+  doesItemExceedEquipment,
   findRecommendedEquipment,
   getDefaultCompatibleEquipment,
   getDefaultQuickWeightKg,
   getEquipmentCategoryForMode,
   getEquipmentShortLabel,
   getEquipmentSpecsForMode,
+  getPresetChipLabel,
   getQuickWeightPresets,
+  getShapeLabel,
   isEquipmentCompatibleWithMode,
+  isPresetItemModified,
   manifestItemsFromQuantities,
+  mergeSimulatedManifestWithDefaults,
   packCargoIntoContainer,
   packCargoItemsIntoContainer,
+  resetPresetManifestItem,
   sliderToWeightKg,
   weightKgToSlider,
   type CargoLoadQuantities,
@@ -413,5 +419,119 @@ describe('Full-scale 3D simulation and widened recommendation engine', () => {
     ];
     assert.equal(findRecommendedEquipment(900, longCrate, 'Laut', 'S01')?.specId, 'S02');
     assert.equal(getDefaultCompatibleEquipment('Laut', longCrate, 900).specId, 'S02');
+  });
+});
+
+describe('Detail Barang manifest helpers (Ticket #4)', () => {
+  it('merges simulated manifest into all 5 default presets without losing inactive presets', () => {
+    const spec20ft = EQUIPMENT_SPECS.find((s) => s.specId === 'S01')!;
+    const sim = buildSimulatedManifestForWeight(500, spec20ft, 'Laut');
+    const merged = mergeSimulatedManifestWithDefaults(sim);
+
+    assert.equal(merged.length, 5);
+    assert.deepEqual(
+      merged.map((i) => i.id),
+      ['preset-pallet', 'preset-carton', 'preset-drum', 'preset-crate', 'preset-coldbox'],
+    );
+    const pallet = merged.find((i) => i.id === 'preset-pallet')!;
+    const carton = merged.find((i) => i.id === 'preset-carton')!;
+    const drum = merged.find((i) => i.id === 'preset-drum')!;
+    assert.ok(pallet.quantity > 0);
+    assert.ok(carton.quantity > 0);
+    assert.equal(drum.quantity, 0);
+  });
+
+  it('detects modified presets and resets them back to catalog defaults preserving quantity', () => {
+    const defaults = createDefaultManifestItems();
+    const pallet = defaults.find((i) => i.id === 'preset-pallet')!;
+    assert.equal(isPresetItemModified(pallet), false);
+
+    const edited: CargoManifestItem = {
+      ...pallet,
+      name: 'Palet Baja',
+      weightKg: 550,
+      lengthM: 1.4,
+      quantity: 3,
+    };
+    assert.equal(isPresetItemModified(edited), true);
+
+    const reset = resetPresetManifestItem(edited);
+    assert.equal(reset.name, pallet.name);
+    assert.equal(reset.weightKg, pallet.weightKg);
+    assert.equal(reset.lengthM, pallet.lengthM);
+    assert.equal(reset.widthM, pallet.widthM);
+    assert.equal(reset.heightM, pallet.heightM);
+    assert.equal(reset.quantity, 3);
+    assert.equal(isPresetItemModified(reset), false);
+
+    // Custom items are never flagged as modified presets
+    const custom: CargoManifestItem = {
+      id: 'custom-1',
+      kind: 'crate',
+      name: 'Mesin Kopi',
+      lengthM: 0.8,
+      widthM: 0.6,
+      heightM: 0.7,
+      weightKg: 95,
+      maxStack: 1,
+      accentColor: '#a67b43',
+      quantity: 1,
+      isCustom: true,
+    };
+    assert.equal(isPresetItemModified(custom), false);
+  });
+
+  it('checks whether custom dimensions exceed active Equipment Spec interior', () => {
+    const spec20ft = EQUIPMENT_SPECS.find((s) => s.specId === 'S01')!;
+    const ld345 = EQUIPMENT_SPECS.find((s) => s.specId === 'S05')!;
+
+    assert.equal(doesItemExceedEquipment(120, 80, 100, spec20ft), false);
+    assert.equal(doesItemExceedEquipment(700, 100, 100, spec20ft), true);
+    assert.equal(doesItemExceedEquipment(100, 260, 100, spec20ft), true);
+    assert.equal(doesItemExceedEquipment(100, 100, 250, spec20ft), true);
+
+    // Air ULD accounts for wallMargin (0.05*2) and chamfer (0.16)
+    assert.equal(doesItemExceedEquipment(140, 160, 150, ld345), true);
+  });
+
+  it('provides concise Bahasa Indonesia labels for quick-add chips and 3D shape buttons', () => {
+    assert.equal(getPresetChipLabel('pallet'), 'Palet Euro');
+    assert.equal(getPresetChipLabel('carton'), 'Kardus');
+    assert.equal(getPresetChipLabel('drum'), 'Drum 200L');
+    assert.equal(getPresetChipLabel('crate'), 'Peti Kayu');
+    assert.equal(getPresetChipLabel('coldbox'), 'Boks Dingin');
+
+    assert.equal(getShapeLabel('pallet'), 'Palet');
+    assert.equal(getShapeLabel('carton'), 'Kardus');
+    assert.equal(getShapeLabel('drum'), 'Drum');
+    assert.equal(getShapeLabel('crate'), 'Peti Kayu');
+    assert.equal(getShapeLabel('coldbox'), 'Boks Dingin');
+  });
+
+  it('packs an oversized custom unit as overflowCount > 0 and recommends upgrade', () => {
+    const spec20ft = EQUIPMENT_SPECS.find((s) => s.specId === 'S01')!;
+    const items: CargoManifestItem[] = [
+      ...createDefaultManifestItems(),
+      {
+        id: 'custom-oversized',
+        kind: 'crate',
+        name: 'Mesin Industri 7m',
+        lengthM: 7.0,
+        widthM: 1.2,
+        heightM: 1.2,
+        weightKg: 1200,
+        maxStack: 1,
+        accentColor: '#a67b43',
+        quantity: 1,
+        isCustom: true,
+      },
+    ];
+    const pack = packCargoItemsIntoContainer(spec20ft, items);
+    assert.equal(pack.overflowCount, 1);
+    assert.equal(pack.placedWeightKg, 0);
+    assert.equal(pack.totalWeightKg, 1200);
+
+    const rec = findRecommendedEquipment(pack.totalWeightKg, items, 'Laut', 'S01');
+    assert.equal(rec?.specId, 'S02');
   });
 });

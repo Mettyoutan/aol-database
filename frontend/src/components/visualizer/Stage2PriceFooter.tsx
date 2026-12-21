@@ -23,6 +23,8 @@ interface Stage2PriceFooterProps {
   estimate: TariffEstimateSnapshot | null;
   overflowCount: number;
   overweight: boolean;
+  totalManifestWeightKg?: number;
+  placedWeightKg?: number;
   recommendedEquipment: EquipmentSpec | null;
   onUpgradeEquipment: (specId: string) => void;
 }
@@ -33,6 +35,8 @@ export default function Stage2PriceFooter({
   estimate,
   overflowCount,
   overweight,
+  totalManifestWeightKg,
+  placedWeightKg,
   recommendedEquipment,
   onUpgradeEquipment,
 }: Stage2PriceFooterProps) {
@@ -83,7 +87,7 @@ export default function Stage2PriceFooter({
             </div>
           ) : (
             <p className="text-xs text-[#526071]">
-              Tambahkan barang di atas untuk melihat estimasi biaya.
+              Tambahkan barang untuk melihat estimasi biaya
             </p>
           )}
 
@@ -95,8 +99,11 @@ export default function Stage2PriceFooter({
 
           {overflowCount > 0 && (
             <p className="mt-1.5 text-xs text-[#925c08]">
-              {overflowCount} unit belum termuat — pilih kontainer lebih besar agar seluruh barang
-              terhitung.
+              {overflowCount} unit belum termuat
+              {totalManifestWeightKg !== undefined && placedWeightKg !== undefined
+                ? ` (${placedWeightKg.toLocaleString('id-ID')} kg termuat dari ${totalManifestWeightKg.toLocaleString('id-ID')} kg)`
+                : ''}{' '}
+              — pilih kontainer lebih besar agar seluruh barang terhitung.
             </p>
           )}
         </div>
@@ -144,7 +151,7 @@ export default function Stage2PriceFooter({
                 {leadTimeLabel}
               </span>
             </div>
-            {estimate && (
+            {estimate ? (
               <p className="truncate text-xs text-[#526071]">
                 {activeCarrierName} ·{' '}
                 <span className="font-mono tabular-nums">
@@ -153,10 +160,19 @@ export default function Stage2PriceFooter({
                   {formatIdr(activeRecord.tariffIdrParsed)}/kg
                 </span>
               </p>
+            ) : (
+              <p className="truncate text-xs text-[#526071]">
+                Tambahkan barang untuk melihat estimasi biaya
+              </p>
             )}
             {estimate?.minWeightApplied && (
               <p className="mt-0.5 text-xs text-[#925c08]">
                 Min. layanan {activeRecord.minWeightKg} kg berlaku.
+              </p>
+            )}
+            {overflowCount > 0 && (
+              <p className="mt-0.5 text-xs text-[#925c08]">
+                {overflowCount} unit belum termuat
               </p>
             )}
           </div>
