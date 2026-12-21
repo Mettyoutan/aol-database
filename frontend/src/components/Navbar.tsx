@@ -3,15 +3,13 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Box, Map, ShieldCheck, X } from 'lucide-react';
+import { Check, ShieldCheck, X } from 'lucide-react';
 
 interface NavbarProps {
-  visualizerHref?: string;
+  routeBackHref?: string;
 }
 
-export default function Navbar({
-  visualizerHref = '/cargo-visualizer',
-}: NavbarProps) {
+export default function Navbar({ routeBackHref = '/' }: NavbarProps) {
   const pathname = usePathname();
   const [adminInfoOpen, setAdminInfoOpen] = useState(false);
 
@@ -60,20 +58,19 @@ export default function Navbar({
     };
   }, [adminInfoOpen, closePopover]);
 
-  const isMapActive = pathname === '/';
-  const isVisualizerActive = pathname.startsWith('/cargo-visualizer');
+  const isStageTwo = pathname.startsWith('/cargo-visualizer');
 
   return (
-    <header className="relative z-50 flex h-14 shrink-0 items-center justify-between gap-1 border-b border-slate-200/90 bg-white/95 px-2.5 text-[#183153] backdrop-blur-md sm:gap-2 sm:px-6">
+    <header className="relative z-50 flex h-14 shrink-0 items-center justify-between gap-2 border-b border-slate-200/80 bg-white/95 px-3 text-[#183153] backdrop-blur-md sm:px-6">
       {/* Brand mark */}
       <Link
         href="/"
-        className="flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-md px-0.5 sm:gap-2.5"
+        className="flex min-h-[44px] shrink-0 items-center gap-2 rounded-md px-0.5 sm:gap-2.5"
       >
         <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#c44d29] shadow-xs sm:h-8 sm:w-8">
           <svg
             viewBox="0 0 24 24"
-            className="h-4 w-4 text-white sm:h-4.5 sm:w-4.5"
+            className="h-4 w-4 text-white"
             fill="none"
             stroke="currentColor"
             strokeWidth="2.1"
@@ -86,58 +83,69 @@ export default function Navbar({
             <path d="M3 16.5L12 21l9-4.5" />
           </svg>
         </span>
-        <span className="whitespace-nowrap text-[13px] font-bold tracking-tight text-[#183153] sm:text-[15px]">
+        <span className="whitespace-nowrap text-[14px] font-bold tracking-tight text-[#183153] sm:text-[15px]">
           Nusantara Cargo
         </span>
       </Link>
 
-      {/* Primary Workspace Navigation */}
-      <nav aria-label="Navigasi utama" className="flex h-full shrink-0 items-center gap-0.5 sm:gap-2">
-        <Link
-          href="/"
-          aria-current={isMapActive ? 'page' : undefined}
-          className={`relative flex h-full min-h-[44px] items-center gap-1 whitespace-nowrap px-2 text-xs transition-colors sm:gap-2 sm:px-3.5 sm:text-sm ${
-            isMapActive
-              ? 'font-semibold text-[#183153]'
-              : 'font-medium text-slate-600 hover:text-[#183153]'
-          }`}
-        >
-          <Map className="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4" aria-hidden="true" />
-          <span className="hidden sm:inline">Peta Rute</span>
-          <span className="sm:hidden">Peta</span>
-          {isMapActive && (
-            <span className="absolute inset-x-1 bottom-0 h-[3px] rounded-t-full bg-[#c44d29] sm:inset-x-2" />
-          )}
-        </Link>
+      {/* Quiet 2-Step Flow Progress (Step 2 is non-clickable from Step 1 to enforce linear flow) */}
+      <nav aria-label="Tahapan pengiriman" className="flex items-center gap-2 sm:gap-3">
+        {isStageTwo ? (
+          <Link
+            href={routeBackHref}
+            className="group inline-flex min-h-[36px] items-center gap-1.5 rounded-lg px-2 py-1 text-xs font-medium text-slate-600 transition hover:bg-slate-100 hover:text-[#183153]"
+          >
+            <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[#edf8f2] text-[#1f7a4c]">
+              <Check className="h-3 w-3" strokeWidth={2.5} aria-hidden="true" />
+            </span>
+            <span className="hidden sm:inline">Pilih Rute</span>
+            <span className="sm:hidden">Rute</span>
+          </Link>
+        ) : (
+          <span
+            aria-current="step"
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#183153]"
+          >
+            <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[#183153] font-mono text-[11px] font-bold text-white">
+              1
+            </span>
+            <span className="hidden sm:inline">Pilih Rute</span>
+            <span className="sm:hidden">Rute</span>
+          </span>
+        )}
 
-        <Link
-          href={visualizerHref}
-          aria-current={isVisualizerActive ? 'page' : undefined}
-          className={`relative flex h-full min-h-[44px] items-center gap-1 whitespace-nowrap px-2 text-xs transition-colors sm:gap-2 sm:px-3.5 sm:text-sm ${
-            isVisualizerActive
-              ? 'font-semibold text-[#183153]'
-              : 'font-medium text-slate-600 hover:text-[#183153]'
+        <span className="h-px w-5 bg-slate-200 sm:w-8" aria-hidden="true" />
+
+        <span
+          aria-current={isStageTwo ? 'step' : undefined}
+          className={`inline-flex items-center gap-1.5 text-xs ${
+            isStageTwo ? 'font-semibold text-[#183153]' : 'font-medium text-slate-400'
           }`}
         >
-          <Box className="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4" aria-hidden="true" />
-          <span className="hidden sm:inline">3D Cargo Visualizer</span>
-          <span className="sm:hidden">3D Cargo</span>
-          {isVisualizerActive && (
-            <span className="absolute inset-x-1 bottom-0 h-[3px] rounded-t-full bg-[#c44d29] sm:inset-x-2" />
-          )}
-        </Link>
+          <span
+            className={`flex h-5 w-5 items-center justify-center rounded-full font-mono text-[11px] font-bold ${
+              isStageTwo
+                ? 'bg-[#c44d29] text-white'
+                : 'border border-slate-200 bg-slate-50 text-slate-400'
+            }`}
+          >
+            2
+          </span>
+          <span className="hidden sm:inline">Muatan &amp; Harga</span>
+          <span className="sm:hidden">Muatan</span>
+        </span>
       </nav>
 
-      {/* Right Operational Access */}
+      {/* Right Operational / Admin Access */}
       <div className="flex shrink-0 items-center">
         <button
           ref={adminTriggerRef}
           type="button"
           onClick={() => setAdminInfoOpen((o) => !o)}
-          className={`inline-flex h-11 w-11 items-center justify-center gap-1.5 rounded-lg border text-xs font-semibold transition sm:h-9 sm:w-auto sm:px-3 ${
+          className={`inline-flex h-10 w-10 items-center justify-center gap-1.5 rounded-lg border text-xs font-semibold transition sm:h-9 sm:w-auto sm:px-3 ${
             adminInfoOpen
               ? 'border-[#183153] bg-[#183153] text-white'
-              : 'border-slate-200 bg-slate-50 text-[#183153] hover:border-slate-300 hover:bg-slate-100'
+              : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50 hover:text-[#183153]'
           }`}
           aria-expanded={adminInfoOpen}
           aria-haspopup="dialog"
@@ -148,39 +156,30 @@ export default function Navbar({
         </button>
       </div>
 
-      {/* Operational Readiness Popover */}
+      {/* Concise Admin Readiness Popover */}
       {adminInfoOpen && (
         <div
           ref={popoverRef}
           role="dialog"
           aria-label="Informasi Akses Admin"
-          className="absolute right-3 top-16 z-50 w-80 max-w-[calc(100vw-1.5rem)] rounded-xl border border-slate-200 bg-white/98 p-4 text-[#182534] shadow-[0_14px_34px_rgba(15,23,42,0.14)] backdrop-blur-md sm:right-6"
+          className="absolute right-3 top-16 z-50 w-72 max-w-[calc(100vw-1.5rem)] rounded-xl border border-slate-200 bg-white/98 p-4 text-[#182534] shadow-[0_14px_34px_rgba(15,23,42,0.12)] backdrop-blur-md sm:right-6"
         >
           <div className="flex items-start justify-between gap-2">
-            <div>
-              <h2 className="text-sm font-bold text-[#183153]">Akses Operasional &amp; Admin</h2>
-              <p className="mt-0.5 text-xs text-slate-600">Kontrol Akun Pengguna berbasis peran</p>
-            </div>
+            <h2 className="text-sm font-bold text-[#183153]">Akses Admin</h2>
             <button
               ref={closeButtonRef}
               type="button"
               onClick={closePopover}
-              className="flex h-11 w-11 -mr-1.5 -mt-1.5 shrink-0 items-center justify-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-[#182534] sm:h-9 sm:w-9 sm:mr-0 sm:mt-0"
-              aria-label="Tutup informasi akses admin"
+              className="flex h-8 w-8 -mr-1.5 -mt-1.5 shrink-0 items-center justify-center rounded-lg text-slate-400 transition hover:bg-slate-100 hover:text-[#182534]"
+              aria-label="Tutup"
             >
               <X className="h-4 w-4" />
             </button>
           </div>
-          <p className="mt-2.5 text-xs leading-relaxed text-slate-600">
-            Pengelolaan data tarif, rute, carrier, dan gudang dibatasi khusus untuk{' '}
-            <strong className="font-semibold text-[#183153]">Akun Pengguna</strong> dengan peran{' '}
-            <strong className="font-semibold text-[#183153]">Admin</strong>.
+          <p className="mt-2 text-xs leading-relaxed text-slate-600">
+            Pengelolaan tarif, referensi infrastruktur, dan skema database tersedia khusus untuk
+            akun administrator.
           </p>
-          <div className="mt-3 rounded-lg border border-slate-200/80 bg-slate-50 px-3 py-2.5 text-xs leading-relaxed text-slate-600">
-            Saat ini Anda berada pada mode akses standar untuk mencari rute, membandingkan estimasi
-            tarif, dan menyimulasikan muatan 3D. Hubungi administrator operasional untuk meminta
-            kredensial pengelolaan data.
-          </div>
         </div>
       )}
     </header>

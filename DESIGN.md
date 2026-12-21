@@ -195,13 +195,16 @@ components:
 
 Pos Nusantara (`seed:5e66525217b2b942`, Operate mode) layers crisp translucent white Light SaaS workspace chrome (`bg-white/95`, `backdrop-blur-md`, cool-slate hairlines `#e2e8f0`, `#f8fafc` inset fills) cleanly over an untouched, sunlit **MapLibre GL JS** vector nautical chart of Indonesia. Archipelago Indigo (`#183153`) anchors primary typography, wordmarks, and active chrome, while Pos Terracotta (`#c44d29`) is reserved strictly for the single primary action button, active navigation underline, and selected corridor accent.
 
-On the main route workspace (`/`), the custom daylight **Pos Nusantara** vector chart (backed by bundled offline-safe Indonesia GeoJSON) owns the full viewport with toggleable 2.5D perspective (`pitch: 36°–44°`), maritime strait corridors, and elevated 3D WebGL parabolic flight arcs for air cargo—while the floating Route Planner uses a two-state auto-collapsing search header (`Origin (UN/LOCODE) → Destination [Ubah]`), single 4-hub segmented control, and a sticky bottom CTA footer so primary actions stay above the `1440×900` fold. Accurate 3D physical cargo geometry remains focused on `/cargo-visualizer`.
+On the main route workspace (`/`), the custom daylight **Pos Nusantara** vector chart (backed by bundled offline-safe Indonesia GeoJSON) owns the full viewport with toggleable 2.5D perspective (`pitch: 36°–44°`), maritime strait corridors, and elevated 3D WebGL parabolic flight arcs for air cargo. The flow is strictly divided into **2 quiet, linear stages**:
+
+1. **Stage 1 — Pilih Rute (`/`):** A sleek floating Route Card (`388px`) handles Origin Hub selection (`Jakarta`, `Bandung`, `Surabaya`, `Malang`, or GPS nearest hub) and destination search, collapsing automatically into a calm Route Summary Card (corridor, distance, starting per-kg rate, fastest ETA, mode tags, and a single primary CTA: `Atur Muatan & Cek Harga`).
+2. **Stage 2 — Muatan & Harga (`/cargo-visualizer?origin=...&dest=...`):** Unites carrier/mode selection, accurate 3D container/ULD load packing, and pure 3D-driven weight & live Rupiah pricing in one cohesive workspace. Opening Stage 2 directly without a selected route shows a clean empty-state guard pointing back to the map. Technical 21-table reference details (Incoterms, Cold-Chain tables, LPI, warehouse ledgers) are reserved for the Admin view rather than crowding the shipper flow.
 
 **Key Characteristics:**
-- Full Light SaaS workspace surfaces (`#ffffff` / `bg-white/95` translucent overlays, `#f8fafc` neutral ground and insets, `#e2e8f0` outer hairlines, `#f1f5f9` internal dividers) contrasted cleanly against the untouched Pos Nusantara ocean canvas (`#dce8ee`) and Indonesian parchment landmass (`#f4f0e6`).
-- Two-state progressive disclosure: resting search card with a single 4-hub segmented control and 4 single-row popular destinations collapses automatically into a ~76px active-corridor summary bar (`[Ubah]`) with a sticky bottom footer pinning both `Simulasi Muatan di 3D Cargo Visualizer` and `Detail 21 Tabel`.
-- Accessible keyboard-first architecture: Route Planner precedes the map in DOM order, 27 hub markers use roving `tabindex`, `/` focuses destination search, and carrier comparison rows implement `role="radiogroup"` with a `3px` left Pos Terracotta active indicator.
-- Seamless bidirectional URL state (`origin`, `dest`, `weight`, `sort`, `record`) and deep-link continuity to `/cargo-visualizer?record=...&weight=...&spec=...`.
+- Full Light SaaS workspace surfaces (`#ffffff` / `bg-white/96` translucent overlays, `#f8fafc` neutral ground and insets, `#e2e8f0` outer hairlines, `#f1f5f9` internal dividers) contrasted cleanly against the untouched Pos Nusantara ocean canvas (`#dce8ee`) and Indonesian parchment landmass (`#f4f0e6`).
+- Whisper-quiet linear 2-step flow in the navbar (`1 Pilih Rute` — `2 Muatan & Harga`), with no direct `3D Cargo Visualizer` jump tab so users always start by choosing their route.
+- Pure 3D-driven weighing & pricing on Stage 2: adding/removing cargo units (`Palet Euro`, `Kardus Ekspor`, `Drum 200L`, `Peti Kayu`, `Boks Dingin`) immediately updates 3D packing, loaded weight, center of gravity, and live total Rupiah estimate across available carriers.
+- Seamless bidirectional URL state (`origin`, `dest`) between Stage 1 and Stage 2, plus backward compatibility with `?record=...&spec=...`.
 
 ## Colors
 
@@ -290,8 +293,8 @@ Borders are universally crisp `1px` solid hairlines (`#e2e8f0` outer, `#f1f5f9` 
 ## Components
 
 ### Top Navigation Bar (`navbar`)
-A crisp 56px Full Light SaaS bar (`bg-white/95 backdrop-blur-md border-b border-slate-200/90`) uniting both `/` and `/cargo-visualizer`.
-- **Structure:** Left Pos Terracotta (`#c44d29`) brand emblem (`32×32px`, `8px` radius) + `Nusantara Cargo` wordmark in Archipelago Indigo (`#183153`) with no subtitle tagline; center workspace tabs (`Peta Rute` rendered as one single span without double-space gap, `3D Cargo Visualizer`) with a `3px` Pos Terracotta bottom indicator; right subtle Light SaaS `Admin` trigger (`>= 44×44px` on mobile) opening an operational-readiness popover with outside-click/`Escape` dismissal and focus restoration. The `21 Tabel 3NF` provenance indicator lives in the 21-table details drawer footer.
+A crisp 56px Full Light SaaS bar (`bg-white/95 backdrop-blur-md border-b border-slate-200/80`) uniting both `/` and `/cargo-visualizer`.
+- **Structure:** Left Pos Terracotta (`#c44d29`) brand emblem (`32×32px`, `8px` radius) + `Nusantara Cargo` wordmark in Archipelago Indigo (`#183153`); center quiet 2-step flow indicator (`1 Pilih Rute` — `2 Muatan & Harga`) where Step 2 is non-clickable on `/` and Step 1 becomes a check-marked back link on `/cargo-visualizer`; right clean `Admin` trigger opening a concise access popover. No `3D Cargo Visualizer` tab is shown in the navbar.
 
 ### Primary CTA Button (`button-primary`)
 The single warm terracotta action propelling the user from route evaluation into 3D load simulation.

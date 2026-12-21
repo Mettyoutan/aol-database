@@ -14,7 +14,6 @@ import {
 } from 'lucide-react';
 import {
   HUB_NODES,
-  ORIGIN_HUBS,
   getHubById,
   getModePalette,
   getOriginHubByCode,
@@ -82,13 +81,13 @@ function getResponsivePadding(
 ) {
   if (typeof window === 'undefined') {
     return forActiveRoute
-      ? { left: 520, top: 88, right: 120, bottom: 92 }
-      : { left: 452, top: 44, right: 36, bottom: 52 };
+      ? { left: 468, top: 88, right: 120, bottom: 92 }
+      : { left: 424, top: 44, right: 36, bottom: 52 };
   }
   const w = window.innerWidth;
   if (w >= 1024) {
     return {
-      left: forActiveRoute ? 520 : 452,
+      left: forActiveRoute ? 468 : 424,
       top: forActiveRoute ? 92 : 48,
       right: drawerOpen ? (forActiveRoute ? 430 : 392) : forActiveRoute ? 124 : 44,
       bottom: forActiveRoute ? 96 : 56,
@@ -96,7 +95,7 @@ function getResponsivePadding(
   }
   if (w >= 640) {
     return {
-      left: forActiveRoute ? 488 : 440,
+      left: forActiveRoute ? 448 : 416,
       top: forActiveRoute ? 84 : 48,
       right: forActiveRoute ? 88 : 28,
       bottom: forActiveRoute ? 88 : 56,
@@ -166,7 +165,7 @@ function MapLegendItems() {
     <>
       <span className="flex items-center gap-1.5">
         <span className="h-2.5 w-2.5 rounded-full bg-[#183153] ring-2 ring-[#183153]/25" />
-        Hub Asal ({ORIGIN_HUBS.length})
+        Hub Asal
       </span>
       <span className="flex items-center gap-1.5">
         <span className="h-2.5 w-2.5 rotate-45 rounded-[2px] bg-[#0e7490]" />
@@ -178,7 +177,7 @@ function MapLegendItems() {
       </span>
       <span className="flex items-center gap-1.5">
         <span className="h-2.5 w-2.5 rounded-full bg-[#c44d29]" />
-        Titik Aktif
+        Aktif
       </span>
     </>
   );
@@ -1003,7 +1002,7 @@ export default function NusantaraVectorMap({
       {/* Projected Route Overlay: Bearing-Aware Endpoint Pills & Smart Midpoint Corridor Stamp */}
       {overlay && (
         <div className="pointer-events-none absolute inset-0 z-10 overflow-hidden" aria-hidden="true">
-          {/* Origin Pill (CSS centered + bearing-aware offset) */}
+          {/* Origin Pill */}
           <div
             data-testid="map-origin-pill"
             style={{
@@ -1011,13 +1010,13 @@ export default function NusantaraVectorMap({
               top: `${overlay.originPt.y + overlay.originOffset.y}px`,
               transform: 'translate(-50%, -50%)',
             }}
-            className="absolute inline-flex items-center gap-1.5 whitespace-nowrap rounded-md bg-[#183153] px-2 py-1 text-xs font-semibold text-white shadow-[0_4px_14px_rgba(24,49,83,0.28)]"
+            className="absolute inline-flex items-center gap-1.5 whitespace-nowrap rounded-md bg-[#183153] px-2.5 py-1 text-xs font-semibold text-white shadow-[0_4px_14px_rgba(24,49,83,0.24)]"
           >
             <span className="h-1.5 w-1.5 rounded-full bg-[#f4b084]" />
-            <span>Asal: {overlay.originCity}</span>
+            <span>{overlay.originCity}</span>
           </div>
 
-          {/* Destination Pill (CSS centered + opposite bearing-aware offset) */}
+          {/* Destination Pill */}
           <div
             data-testid="map-dest-pill"
             style={{
@@ -1025,13 +1024,13 @@ export default function NusantaraVectorMap({
               top: `${overlay.destPt.y + overlay.destOffset.y}px`,
               transform: 'translate(-50%, -50%)',
             }}
-            className="absolute inline-flex items-center gap-1.5 whitespace-nowrap rounded-md bg-[#c44d29] px-2 py-1 text-xs font-semibold text-white shadow-[0_4px_14px_rgba(196,77,41,0.3)]"
+            className="absolute inline-flex items-center gap-1.5 whitespace-nowrap rounded-md bg-[#c44d29] px-2.5 py-1 text-xs font-semibold text-white shadow-[0_4px_14px_rgba(196,77,41,0.26)]"
           >
             <span className="h-1.5 w-1.5 rounded-full bg-white" />
-            <span>Tujuan: {overlay.destCity}</span>
+            <span>{overlay.destCity}</span>
           </div>
 
-          {/* Midpoint Corridor Stamp (hidden on mobile < 640px & short routes to prevent pin collisions) */}
+          {/* Quiet Midpoint Distance Pill */}
           {overlay.showMidStamp && (
             <div
               data-testid="map-midpoint-stamp"
@@ -1040,15 +1039,13 @@ export default function NusantaraVectorMap({
                 top: `${overlay.midPt.y}px`,
                 transform: 'translate(-50%, -50%)',
               }}
-              className="hidden sm:inline-flex absolute items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-300 bg-white/95 px-2.5 py-1.5 font-mono text-xs font-bold text-[#183153] shadow-[0_6px_18px_rgba(15,23,42,0.14)] backdrop-blur-sm"
+              className="hidden sm:inline-flex absolute items-center gap-1.5 whitespace-nowrap rounded-full border border-slate-200/90 bg-white/95 px-2.5 py-1 font-mono text-xs font-semibold text-[#183153] shadow-[0_4px_14px_rgba(15,23,42,0.12)] backdrop-blur-sm tabular-nums"
             >
-              <span className="text-[#b34220]">{overlay.originCode}</span>
-              <span className="text-slate-500">→</span>
-              <span>{overlay.destCode}</span>
-              <span className="h-3 w-px bg-slate-200" />
-              <span style={{ color: overlay.modeColor }} className="tabular-nums">
-                {overlay.distanceKm.toLocaleString('id-ID')} km
-              </span>
+              <span
+                className="h-2 w-2 rounded-full"
+                style={{ backgroundColor: overlay.modeColor }}
+              />
+              <span>~{overlay.distanceKm.toLocaleString('id-ID')} km</span>
             </div>
           )}
         </div>
