@@ -5,15 +5,15 @@ import * as maplibregl from 'maplibre-gl';
 import type { GeoJSONSource, Map as MapLibreMap } from 'maplibre-gl';
 import {
   Compass,
-  Layers,
   Maximize2,
   Minus,
   Plus,
   Route as RouteIcon,
+  SlidersHorizontal,
+  X,
 } from 'lucide-react';
 import {
   HUB_NODES,
-  ORIGIN_HUBS,
   getHubById,
   getModePalette,
   getOriginHubByCode,
@@ -81,13 +81,13 @@ function getResponsivePadding(
 ) {
   if (typeof window === 'undefined') {
     return forActiveRoute
-      ? { left: 520, top: 88, right: 120, bottom: 92 }
-      : { left: 452, top: 44, right: 36, bottom: 52 };
+      ? { left: 468, top: 88, right: 120, bottom: 92 }
+      : { left: 424, top: 44, right: 36, bottom: 52 };
   }
   const w = window.innerWidth;
   if (w >= 1024) {
     return {
-      left: forActiveRoute ? 520 : 452,
+      left: forActiveRoute ? 468 : 424,
       top: forActiveRoute ? 92 : 48,
       right: drawerOpen ? (forActiveRoute ? 430 : 392) : forActiveRoute ? 124 : 44,
       bottom: forActiveRoute ? 96 : 56,
@@ -95,7 +95,7 @@ function getResponsivePadding(
   }
   if (w >= 640) {
     return {
-      left: forActiveRoute ? 488 : 440,
+      left: forActiveRoute ? 448 : 416,
       top: forActiveRoute ? 84 : 48,
       right: forActiveRoute ? 88 : 28,
       bottom: forActiveRoute ? 88 : 56,
@@ -160,6 +160,29 @@ function renderMarkerInnerHtml(
   `;
 }
 
+function MapLegendItems() {
+  return (
+    <>
+      <span className="flex items-center gap-1.5">
+        <span className="h-2.5 w-2.5 rounded-full bg-[#183153] ring-2 ring-[#183153]/25" />
+        Hub Asal
+      </span>
+      <span className="flex items-center gap-1.5">
+        <span className="h-2.5 w-2.5 rotate-45 rounded-[2px] bg-[#0e7490]" />
+        Pelabuhan
+      </span>
+      <span className="flex items-center gap-1.5">
+        <span className="h-2.5 w-2.5 rounded-full bg-[#9e670b] ring-1 ring-[#183153]/30" />
+        Bandara
+      </span>
+      <span className="flex items-center gap-1.5">
+        <span className="h-2.5 w-2.5 rounded-full bg-[#c44d29]" />
+        Aktif
+      </span>
+    </>
+  );
+}
+
 export default function NusantaraVectorMap({
   selectedOriginCode,
   selectedDestinationCity,
@@ -174,7 +197,11 @@ export default function NusantaraVectorMap({
   const mapRef = useRef<MapLibreMap | null>(null);
   const airLayerRef = useRef<AirArcWebGLLayer | null>(null);
   const markersRef = useRef<Map<string, MarkerEntry>>(new Map());
+  const markerOrderRef = useRef<HTMLButtonElement[]>([]);
+  const activeMarkerIdxRef = useRef<number>(0);
   const gpsMarkerRef = useRef<maplibregl.Marker | null>(null);
+  const mobileControlsRef = useRef<HTMLDivElement | null>(null);
+  const mobileTriggerRef = useRef<HTMLButtonElement | null>(null);
   const hasSyncedInitialRouteRef = useRef(false);
   const lastGeoRouteKeyRef = useRef<string>('');
   const activeRouteRef = useRef<{
@@ -190,9 +217,40 @@ export default function NusantaraVectorMap({
   const [is3D, setIs3D] = useState(true);
   const [showNetwork, setShowNetwork] = useState(false);
   const [mapReady, setMapReady] = useState(false);
-  const [legendExpandedMobile, setLegendExpandedMobile] = useState(false);
+  const [mobileControlsOpen, setMobileControlsOpen] = useState(false);
   const [hoverTip, setHoverTip] = useState<HoverTipState | null>(null);
   const [overlay, setOverlay] = useState<ProjectedOverlay | null>(null);
+
+  const closeMobileControls = useCallback(() => {
+    setMobileControlsOpen(false);
+    requestAnimationFrame(() => {
+      mobileTriggerRef.current?.focus();
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!mobileControlsOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        closeMobileControls();
+      }
+    };
+    const onPointerDown = (e: PointerEvent) => {
+      if (
+        mobileControlsRef.current &&
+        !mobileControlsRef.current.contains(e.target as Node)
+      ) {
+        closeMobileControls();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('pointerdown', onPointerDown);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('pointerdown', onPointerDown);
+    };
+  }, [mobileControlsOpen, closeMobileControls]);
 
   const callbacksRef = useRef({ onPickOriginHub, onPickDestinationCity });
   callbacksRef.current = { onPickOriginHub, onPickDestinationCity };
@@ -226,33 +284,81 @@ export default function NusantaraVectorMap({
     const dy = destPt.y - originPt.y;
     const screenDist = Math.hypot(dx, dy);
 
-    // Clear vertical offset so pills NEVER touch their 28px hub beacon AND stay inside visible viewport
-    const originAbove = dy >= 0;
-    const verticalClearance = 30;
-    const rawOriginX = originPt.x;
-    const rawOriginY = originPt.y + (originAbove ? -verticalClearance : verticalClearance);
-    const rawDestX = destPt.x;
-    const rawDestY = destPt.y + (originAbove ? verticalClearance : -verticalClearance);
-
+    // Smart clearance placement so endpoint pills never collide with their own or nearby hub pins
+    const isSmPlus = typeof window !== 'undefined' && window.innerWidth >= 640;
     const vw = map.getCanvas().clientWidth || 1440;
     const vh = map.getCanvas().clientHeight || 900;
-    const isSmPlus = typeof window !== 'undefined' && window.innerWidth >= 640;
-    const safeMinX = isSmPlus ? 448 + 64 : 64;
-    const safeMaxX = vw - (layoutStateRef.current.drawerOpen && vw >= 1024 ? 388 + 64 : 74);
-    const safeMinY = isSmPlus ? 24 : 90;
-    const safeMaxY = vh - (isSmPlus ? 64 : 134);
+    const safeMinX = isSmPlus ? 448 + 64 : 68;
+    const safeMaxX = vw - (layoutStateRef.current.drawerOpen && vw >= 1024 ? 412 + 64 : 74);
+    const safeMinY = isSmPlus ? 24 : 96;
+    const safeMaxY = vh - (isSmPlus ? 64 : 158);
 
     const clamp = (v: number, lo: number, hi: number) =>
       hi > lo ? Math.max(lo, Math.min(hi, v)) : v;
 
-    const originOffset = {
-      x: clamp(rawOriginX, safeMinX, safeMaxX) - originPt.x,
-      y: clamp(rawOriginY, safeMinY, safeMaxY) - originPt.y,
+    const projectedPins = HUB_NODES.map((h) => map.project([h.lng, h.lat]));
+
+    const pickClearOffset = (
+      anchor: { x: number; y: number },
+      preferAbove: boolean,
+      pillHalfW: number,
+      pillHalfH: number,
+    ) => {
+      const distY = isSmPlus ? 32 : 38;
+      const distX = isSmPlus ? 22 : 30;
+      const candidates = preferAbove
+        ? [
+            { x: 0, y: -distY },
+            { x: -distX, y: -distY },
+            { x: distX, y: -distY },
+            { x: 0, y: distY },
+            { x: -distX, y: distY },
+            { x: distX, y: distY },
+            { x: 0, y: -(distY + 18) },
+            { x: 0, y: distY + 18 },
+          ]
+        : [
+            { x: 0, y: distY },
+            { x: distX, y: distY },
+            { x: -distX, y: distY },
+            { x: 0, y: -distY },
+            { x: distX, y: -distY },
+            { x: -distX, y: -distY },
+            { x: 0, y: distY + 18 },
+            { x: 0, y: -(distY + 18) },
+          ];
+
+      let bestOffset = { x: 0, y: preferAbove ? -distY : distY };
+      let bestScore = -Infinity;
+
+      for (const cand of candidates) {
+        const cx = clamp(anchor.x + cand.x, safeMinX, safeMaxX);
+        const cy = clamp(anchor.y + cand.y, safeMinY, safeMaxY);
+        let minClearance = Infinity;
+        let overlapCount = 0;
+
+        for (const pin of projectedPins) {
+          const pinRadius = 11;
+          const dxBox = Math.max(0, Math.abs(pin.x - cx) - pillHalfW);
+          const dyBox = Math.max(0, Math.abs(pin.y - cy) - pillHalfH);
+          const edgeDist = Math.hypot(dxBox, dyBox) - pinRadius;
+          if (edgeDist < 0) overlapCount += 1;
+          if (edgeDist < minClearance) minClearance = edgeDist;
+        }
+
+        const driftPenalty = Math.hypot(cx - (anchor.x + cand.x), cy - (anchor.y + cand.y)) * 0.25;
+        const score = minClearance - overlapCount * 40 - driftPenalty;
+        if (score > bestScore) {
+          bestScore = score;
+          bestOffset = { x: cx - anchor.x, y: cy - anchor.y };
+        }
+      }
+      return bestOffset;
     };
-    const destOffset = {
-      x: clamp(rawDestX, safeMinX, safeMaxX) - destPt.x,
-      y: clamp(rawDestY, safeMinY, safeMaxY) - destPt.y,
-    };
+
+    const originAbove = dy >= 0;
+    const originOffset = pickClearOffset(originPt, originAbove, 56, 14);
+    const destOffset = pickClearOffset(destPt, !originAbove, 62, 14);
 
     // Elevate air midpoint pill vertically when pitched in 2.5D/3D so it sits cleanly near arc apex
     const pitchRad = (map.getPitch() * Math.PI) / 180;
@@ -267,7 +373,7 @@ export default function NusantaraVectorMap({
       midPt: { x: midProj.x, y: midProj.y - apexLiftPx },
       originOffset,
       destOffset,
-      showMidStamp: screenDist >= 155,
+      showMidStamp: isSmPlus && screenDist >= 155,
       originCity: active.originCity,
       destCity: active.destCity,
       originCode: active.originCode,
@@ -428,10 +534,25 @@ export default function NusantaraVectorMap({
     const airLayer = new AirArcWebGLLayer();
     airLayerRef.current = airLayer;
 
-    // Mount all 27 accessible hub markers immediately so they render on Frame 0
+    // Mount all 27 accessible hub markers immediately with roving tabindex (1 tab stop for all pins)
     const markerMap = new Map<string, MarkerEntry>();
+    const orderedButtons: HTMLButtonElement[] = [];
     const initDestLower = initialPropsRef.current.selectedDestinationCity.trim().toLowerCase();
-    for (const hub of HUB_NODES) {
+
+    const setRovingActive = (nextIndex: number, shouldFocus: boolean) => {
+      const total = orderedButtons.length;
+      if (total === 0) return;
+      const wrapped = ((nextIndex % total) + total) % total;
+      orderedButtons.forEach((b, idx) => {
+        b.tabIndex = idx === wrapped ? 0 : -1;
+      });
+      activeMarkerIdxRef.current = wrapped;
+      if (shouldFocus) {
+        orderedButtons[wrapped]?.focus();
+      }
+    };
+
+    HUB_NODES.forEach((hub, hubIndex) => {
       const isSelectedOrigin = Boolean(
         hub.kind === 'origin' &&
           hub.originUnlocode &&
@@ -443,6 +564,7 @@ export default function NusantaraVectorMap({
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'nc-vector-marker';
+      btn.tabIndex = hubIndex === 0 ? 0 : -1;
       btn.style.cssText =
         'display:flex;align-items:center;justify-content:center;width:36px;height:36px;padding:0;margin:0;border:none;background:transparent;cursor:pointer;outline-offset:2px;';
       btn.style.zIndex =
@@ -474,11 +596,30 @@ export default function NusantaraVectorMap({
       const hideTip = () => setHoverTip(null);
 
       btn.addEventListener('mouseenter', showTip);
-      btn.addEventListener('focus', showTip);
+      btn.addEventListener('focus', () => {
+        setRovingActive(hubIndex, false);
+        showTip();
+      });
       btn.addEventListener('mouseleave', hideTip);
       btn.addEventListener('blur', hideTip);
+      btn.addEventListener('keydown', (e) => {
+        if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
+          e.preventDefault();
+          setRovingActive(hubIndex + 1, true);
+        } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+          e.preventDefault();
+          setRovingActive(hubIndex - 1, true);
+        } else if (e.key === 'Home') {
+          e.preventDefault();
+          setRovingActive(0, true);
+        } else if (e.key === 'End') {
+          e.preventDefault();
+          setRovingActive(orderedButtons.length - 1, true);
+        }
+      });
       btn.addEventListener('click', (e) => {
         e.stopPropagation();
+        setRovingActive(hubIndex, false);
         if (hub.kind === 'origin' && hub.originUnlocode) {
           callbacksRef.current.onPickOriginHub(hub.originUnlocode);
         } else {
@@ -493,9 +634,16 @@ export default function NusantaraVectorMap({
         .setLngLat([hub.lng, hub.lat])
         .addTo(map);
 
+      // Re-apply accessible name & roving tabIndex after MapLibre Marker.addTo() (which sets generic "Map marker")
+      btn.setAttribute('aria-label', `Pilih ${kindText}: ${hub.city} — ${hub.hubName}`);
+      btn.tabIndex = hubIndex === 0 ? 0 : -1;
+
+      orderedButtons.push(btn);
       markerMap.set(hub.id, { marker, button: btn, hub });
-    }
+    });
     markersRef.current = markerMap;
+    markerOrderRef.current = orderedButtons;
+    activeMarkerIdxRef.current = 0;
 
     const onStyleReady = () => {
       if (!map.getLayer(airLayer.id)) {
@@ -523,6 +671,7 @@ export default function NusantaraVectorMap({
         entry.marker.remove();
       }
       markersRef.current.clear();
+      markerOrderRef.current = [];
       gpsMarkerRef.current?.remove();
       gpsMarkerRef.current = null;
       map.remove();
@@ -825,12 +974,15 @@ export default function NusantaraVectorMap({
   };
 
   const toolbarRightClass = useMemo(
-    () => (drawerOpen ? 'right-3 lg:right-[392px]' : 'right-3 sm:right-4'),
+    () => (drawerOpen ? 'right-3 lg:right-[412px]' : 'right-3 sm:right-4'),
     [drawerOpen],
   );
 
   return (
-    <div className="relative isolate z-0 h-full w-full overflow-hidden bg-[#dce8ee]">
+    <div
+      id="interactive-map-region"
+      className="relative isolate z-0 h-full w-full overflow-hidden bg-[#dce8ee]"
+    >
       {/* MapLibre WebGL Canvas */}
       <div
         ref={containerRef}
@@ -838,52 +990,64 @@ export default function NusantaraVectorMap({
         aria-label="Peta vektor interaktif jaringan kargo Indonesia"
       />
 
+      {/* Lightweight WebGL Map Loading Cue (F17) */}
+      {!mapReady && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="pointer-events-none absolute left-1/2 top-20 z-20 -translate-x-1/2 rounded-full border border-slate-200 bg-white/95 px-3.5 py-1.5 text-xs font-medium text-[#183153] shadow-sm backdrop-blur-sm sm:top-6"
+        >
+          Memuat peta...
+        </div>
+      )}
+
       {/* Projected Route Overlay: Bearing-Aware Endpoint Pills & Smart Midpoint Corridor Stamp */}
       {overlay && (
         <div className="pointer-events-none absolute inset-0 z-10 overflow-hidden" aria-hidden="true">
-          {/* Origin Pill (CSS centered + bearing-aware offset) */}
+          {/* Origin Pill */}
           <div
+            data-testid="map-origin-pill"
             style={{
               left: `${overlay.originPt.x + overlay.originOffset.x}px`,
               top: `${overlay.originPt.y + overlay.originOffset.y}px`,
               transform: 'translate(-50%, -50%)',
             }}
-            className="absolute inline-flex items-center gap-1.5 whitespace-nowrap rounded-md bg-[#183153] px-2 py-1 text-[11px] font-semibold text-white shadow-[0_4px_14px_rgba(24,49,83,0.3)]"
+            className="absolute inline-flex items-center gap-1.5 whitespace-nowrap rounded-md bg-[#183153] px-2.5 py-1 text-xs font-semibold text-white shadow-[0_4px_14px_rgba(24,49,83,0.24)]"
           >
             <span className="h-1.5 w-1.5 rounded-full bg-[#f4b084]" />
-            <span>Asal: {overlay.originCity}</span>
+            <span>{overlay.originCity}</span>
           </div>
 
-          {/* Destination Pill (CSS centered + opposite bearing-aware offset) */}
+          {/* Destination Pill */}
           <div
+            data-testid="map-dest-pill"
             style={{
               left: `${overlay.destPt.x + overlay.destOffset.x}px`,
               top: `${overlay.destPt.y + overlay.destOffset.y}px`,
               transform: 'translate(-50%, -50%)',
             }}
-            className="absolute inline-flex items-center gap-1.5 whitespace-nowrap rounded-md bg-[#c44d29] px-2 py-1 text-[11px] font-semibold text-white shadow-[0_4px_14px_rgba(196,77,41,0.34)]"
+            className="absolute inline-flex items-center gap-1.5 whitespace-nowrap rounded-md bg-[#c44d29] px-2.5 py-1 text-xs font-semibold text-white shadow-[0_4px_14px_rgba(196,77,41,0.26)]"
           >
             <span className="h-1.5 w-1.5 rounded-full bg-white" />
-            <span>Tujuan: {overlay.destCity}</span>
+            <span>{overlay.destCity}</span>
           </div>
 
-          {/* Midpoint Corridor Stamp (automatically hidden on short routes < 155px to prevent collision) */}
+          {/* Quiet Midpoint Distance Pill */}
           {overlay.showMidStamp && (
             <div
+              data-testid="map-midpoint-stamp"
               style={{
                 left: `${overlay.midPt.x}px`,
                 top: `${overlay.midPt.y}px`,
                 transform: 'translate(-50%, -50%)',
               }}
-              className="absolute inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border-[1.5px] border-[#183153] bg-white/98 px-2.5 py-1.5 font-mono text-[11px] font-bold text-[#183153] shadow-[0_6px_18px_rgba(24,49,83,0.18)]"
+              className="hidden sm:inline-flex absolute items-center gap-1.5 whitespace-nowrap rounded-full border border-slate-200/90 bg-white/95 px-2.5 py-1 font-mono text-xs font-semibold text-[#183153] shadow-[0_4px_14px_rgba(15,23,42,0.12)] backdrop-blur-sm tabular-nums"
             >
-              <span className="text-[#b34220]">{overlay.originCode}</span>
-              <span className="text-[#4e5d6c]">→</span>
-              <span>{overlay.destCode}</span>
-              <span className="h-3 w-px bg-[#dcd5c7]" />
-              <span style={{ color: overlay.modeColor }} className="tabular-nums">
-                {overlay.distanceKm.toLocaleString('id-ID')} km
-              </span>
+              <span
+                className="h-2 w-2 rounded-full"
+                style={{ backgroundColor: overlay.modeColor }}
+              />
+              <span>~{overlay.distanceKm.toLocaleString('id-ID')} km</span>
             </div>
           )}
         </div>
@@ -898,41 +1062,42 @@ export default function NusantaraVectorMap({
             top: `${Math.max(12, hoverTip.y - 24)}px`,
             transform: 'translate(-50%, -100%)',
           }}
-          className="pointer-events-none absolute z-20 max-w-[240px] rounded-lg border border-white/15 bg-[#183153] px-2.5 py-1.5 text-white shadow-[0_8px_20px_rgba(24,49,83,0.28)]"
+          className="pointer-events-none absolute z-20 max-w-[240px] rounded-lg border border-slate-200 bg-white/98 px-2.5 py-1.5 text-[#182534] shadow-[0_8px_20px_rgba(15,23,42,0.16)] backdrop-blur-sm"
         >
-          <div className="flex items-center gap-1.5 text-xs font-bold">
+          <div className="flex items-center gap-1.5 text-xs font-bold text-[#183153]">
             <span>{hoverTip.title}</span>
             {hoverTip.code && (
-              <span className="font-mono text-[11px] font-semibold text-[#b7c7d9]">
+              <span className="font-mono text-xs font-semibold text-[#b34220]">
                 {hoverTip.code}
               </span>
             )}
           </div>
-          <div className="mt-0.5 text-[11px] leading-snug text-[#d6e1ec]">{hoverTip.subtitle}</div>
+          <div className="mt-0.5 text-xs leading-snug text-slate-600">{hoverTip.subtitle}</div>
         </div>
       )}
 
-      {/* Pos Nusantara Floating Map Toolbar (Top-Right, >= 36px touch targets) */}
+      {/* DESKTOP / TABLET (sm+) Floating Light SaaS Map Toolbar */}
       <div
         role="toolbar"
         aria-label="Kontrol tampilan peta"
-        className={`absolute top-[74px] z-20 flex flex-col gap-1.5 transition-[right] duration-200 sm:top-4 ${toolbarRightClass}`}
+        className={`hidden sm:flex absolute top-4 z-20 flex-col gap-2 transition-[right] duration-200 ${toolbarRightClass}`}
       >
-        <div className="flex flex-col overflow-hidden rounded-[10px] border border-[#dcd5c7] bg-white/95 shadow-[0_4px_16px_rgba(24,49,83,0.12)] backdrop-blur-xs">
+        <div className="flex flex-col overflow-hidden rounded-xl border border-slate-200/90 bg-white/95 shadow-[0_4px_16px_rgba(15,23,42,0.1)] backdrop-blur-md">
           <button
             type="button"
             onClick={() => setIs3D((v) => !v)}
             aria-pressed={is3D}
             aria-label={is3D ? 'Ubah ke tampilan peta 2D datar' : 'Aktifkan perspektif 2.5D / 3D'}
             title={is3D ? 'Perspektif 2.5D Aktif (klik untuk 2D)' : 'Tampilan 2D (klik untuk 2.5D)'}
-            className={`flex h-9 items-center justify-center gap-1 border-b border-[#ebe6da] px-2.5 text-[11px] font-bold transition ${
+            className={`flex h-9 items-center justify-center gap-1.5 border-b border-slate-100 px-3 text-xs font-semibold transition ${
               is3D
-                ? 'bg-[#183153] text-white'
-                : 'bg-white text-[#183153] hover:bg-[#f8f6f1]'
+                ? 'bg-[#183153]/10 text-[#183153]'
+                : 'bg-transparent text-slate-600 hover:bg-slate-50 hover:text-[#183153]'
             }`}
           >
-            <Compass className="h-3.5 w-3.5" />
+            <Compass className="h-3.5 w-3.5" aria-hidden="true" />
             <span className="font-mono">{is3D ? '3D' : '2D'}</span>
+            {is3D && <span className="h-1.5 w-1.5 rounded-full bg-[#183153]" aria-hidden="true" />}
           </button>
 
           <button
@@ -945,14 +1110,14 @@ export default function NusantaraVectorMap({
                 : 'Tampilkan jaringan rute nasional'
             }
             title="Tampilkan / sembunyikan jaringan rute nasional"
-            className={`flex h-9 items-center justify-center gap-1 border-b border-[#ebe6da] px-2.5 text-[11px] font-semibold transition ${
+            className={`flex h-9 items-center justify-center gap-1.5 border-b border-slate-100 px-3 text-xs font-semibold transition ${
               showNetwork
-                ? 'bg-[#183153] text-white'
-                : 'bg-white text-[#183153] hover:bg-[#f8f6f1]'
+                ? 'bg-[#183153]/10 text-[#183153]'
+                : 'bg-transparent text-slate-600 hover:bg-slate-50 hover:text-[#183153]'
             }`}
           >
-            <RouteIcon className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">Jaringan</span>
+            <RouteIcon className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Jaringan</span>
           </button>
 
           <button
@@ -960,90 +1125,159 @@ export default function NusantaraVectorMap({
             onClick={() => fitNusantara(true)}
             aria-label="Tampilkan seluruh wilayah Indonesia"
             title="Fit Nusantara (Reset kamera)"
-            className="flex h-9 items-center justify-center gap-1 bg-white px-2.5 text-[11px] font-semibold text-[#183153] transition hover:bg-[#f8f6f1] hover:text-[#b34220]"
+            className="flex h-9 items-center justify-center gap-1.5 bg-transparent px-3 text-xs font-semibold text-slate-600 transition hover:bg-slate-50 hover:text-[#183153]"
           >
-            <Maximize2 className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">Nusantara</span>
+            <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Nusantara</span>
           </button>
         </div>
 
-        {/* Zoom Stack */}
-        <div className="flex flex-col overflow-hidden rounded-[10px] border border-[#dcd5c7] bg-white/95 shadow-[0_4px_16px_rgba(24,49,83,0.12)]">
+        {/* Zoom Stack (compact 36x36px square buttons aligned right) */}
+        <div className="flex w-9 self-end flex-col overflow-hidden rounded-xl border border-slate-200/90 bg-white/95 shadow-[0_4px_16px_rgba(15,23,42,0.1)] backdrop-blur-md">
           <button
             type="button"
             onClick={handleZoomIn}
             aria-label="Perbesar peta"
             title="Perbesar (+)"
-            className="flex h-9 w-full min-w-[36px] items-center justify-center border-b border-[#ebe6da] bg-white text-[#183153] transition hover:bg-[#f8f6f1] hover:text-[#b34220]"
+            className="flex h-9 w-9 items-center justify-center border-b border-slate-100 text-[#183153] transition hover:bg-slate-50 hover:text-[#b34220]"
           >
-            <Plus className="h-4 w-4" />
+            <Plus className="h-4 w-4" aria-hidden="true" />
           </button>
           <button
             type="button"
             onClick={handleZoomOut}
             aria-label="Perkecil peta"
             title="Perkecil (−)"
-            className="flex h-9 w-full min-w-[36px] items-center justify-center bg-white text-[#183153] transition hover:bg-[#f8f6f1] hover:text-[#b34220]"
+            className="flex h-9 w-9 items-center justify-center text-[#183153] transition hover:bg-slate-50 hover:text-[#b34220]"
           >
-            <Minus className="h-4 w-4" />
+            <Minus className="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
       </div>
 
-      {/* Desktop Legend (Bottom-Right, >= 1024px so tablet 768px never crowds the left panel) */}
+      {/* MOBILE (< 640px) Single Labeled "Tampilan" Popover + 44x44px Zoom Controls (F9) */}
       <div
-        className={`pointer-events-none absolute bottom-8 z-20 hidden items-center gap-3 rounded-lg border border-[#dcd5c7] bg-white/95 px-3 py-1.5 text-[11px] font-medium text-[#4e5d6c] shadow-sm transition-[right] duration-200 lg:flex ${toolbarRightClass}`}
+        ref={mobileControlsRef}
+        className="absolute right-3 top-[78px] z-20 flex flex-col items-end gap-2 sm:hidden"
       >
-        <span className="flex items-center gap-1.5">
-          <span className="h-2.5 w-2.5 rounded-full bg-[#183153] ring-2 ring-[#183153]/25" />
-          Hub Asal ({ORIGIN_HUBS.length})
-        </span>
-        <span className="flex items-center gap-1.5">
-          <span className="h-2.5 w-2.5 rotate-45 rounded-[2px] bg-[#0e7490]" />
-          Pelabuhan
-        </span>
-        <span className="flex items-center gap-1.5">
-          <span className="h-2.5 w-2.5 rounded-full bg-[#9e670b] ring-1 ring-[#183153]/30" />
-          Bandara
-        </span>
-        <span className="flex items-center gap-1.5">
-          <span className="h-2.5 w-2.5 rounded-full bg-[#c44d29]" />
-          Rute Aktif
-        </span>
-      </div>
-
-      {/* Mobile & Tablet (< 1024px) Compact Toggleable Legend */}
-      <div className="absolute left-3 top-[74px] z-20 sm:left-auto sm:right-4 sm:top-auto sm:bottom-9 lg:hidden">
         <button
+          ref={mobileTriggerRef}
           type="button"
-          onClick={() => setLegendExpandedMobile((o) => !o)}
-          aria-expanded={legendExpandedMobile}
-          aria-label="Tampilkan legenda simbol peta"
-          className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#dcd5c7] bg-white/95 px-2.5 text-[11px] font-semibold text-[#183153] shadow-sm"
+          onClick={() => setMobileControlsOpen((o) => !o)}
+          aria-expanded={mobileControlsOpen}
+          aria-haspopup="dialog"
+          aria-label="Tampilan peta"
+          className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold shadow-[0_4px_14px_rgba(15,23,42,0.12)] backdrop-blur-md transition ${
+            mobileControlsOpen
+              ? 'border-[#183153] bg-[#183153] text-white'
+              : 'border-slate-200 bg-white/95 text-[#183153]'
+          }`}
         >
-          <Layers className="h-3.5 w-3.5 text-[#0e7490]" />
-          <span>Legenda</span>
+          <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
+          <span>Tampilan</span>
         </button>
-        {legendExpandedMobile && (
-          <div className="mt-1.5 flex flex-col gap-1.5 rounded-lg border border-[#dcd5c7] bg-white/95 px-3 py-2 text-[11px] font-medium text-[#4e5d6c] shadow-md">
-            <span className="flex items-center gap-2">
-              <span className="h-2.5 w-2.5 rounded-full bg-[#183153] ring-2 ring-[#183153]/25" />
-              Hub Asal ({ORIGIN_HUBS.length})
-            </span>
-            <span className="flex items-center gap-2">
-              <span className="h-2.5 w-2.5 rotate-45 rounded-[2px] bg-[#0e7490]" />
-              Pelabuhan
-            </span>
-            <span className="flex items-center gap-2">
-              <span className="h-2.5 w-2.5 rounded-full bg-[#9e670b]" />
-              Bandara
-            </span>
-            <span className="flex items-center gap-2">
-              <span className="h-2.5 w-2.5 rounded-full bg-[#c44d29]" />
-              Rute Aktif
-            </span>
+
+        {mobileControlsOpen && (
+          <div
+            role="dialog"
+            aria-label="Pengaturan tampilan peta"
+            className="w-60 rounded-xl border border-slate-200 bg-white/98 p-3 text-xs text-[#182534] shadow-[0_12px_28px_rgba(15,23,42,0.16)] backdrop-blur-md"
+          >
+            <div className="flex items-center justify-between border-b border-slate-100 pb-2">
+              <span className="font-bold text-[#183153]">Tampilan Peta</span>
+              <button
+                type="button"
+                onClick={closeMobileControls}
+                aria-label="Tutup pengaturan tampilan peta"
+                className="flex h-11 w-11 -mr-2 -my-2 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-[#182534]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="mt-2 space-y-1.5">
+              <button
+                type="button"
+                onClick={() => setIs3D((v) => !v)}
+                aria-pressed={is3D}
+                className={`flex min-h-[44px] w-full items-center justify-between rounded-lg border px-3 font-semibold transition ${
+                  is3D
+                    ? 'border-[#183153]/25 bg-[#183153]/8 text-[#183153]'
+                    : 'border-slate-200 bg-white text-slate-700'
+                }`}
+              >
+                <span className="flex items-center gap-2">
+                  <Compass className="h-4 w-4" aria-hidden="true" />
+                  Mode Perspektif
+                </span>
+                <span className="font-mono">{is3D ? '3D' : '2D'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setShowNetwork((v) => !v)}
+                aria-pressed={showNetwork}
+                className={`flex min-h-[44px] w-full items-center justify-between rounded-lg border px-3 font-semibold transition ${
+                  showNetwork
+                    ? 'border-[#183153]/25 bg-[#183153]/8 text-[#183153]'
+                    : 'border-slate-200 bg-white text-slate-700'
+                }`}
+              >
+                <span className="flex items-center gap-2">
+                  <RouteIcon className="h-4 w-4" aria-hidden="true" />
+                  Jaringan Rute
+                </span>
+                <span>{showNetwork ? 'Aktif' : 'Nonaktif'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  fitNusantara(true);
+                  closeMobileControls();
+                }}
+                className="flex min-h-[44px] w-full items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 font-semibold text-[#183153] hover:bg-slate-50"
+              >
+                <Maximize2 className="h-4 w-4" aria-hidden="true" />
+                Reset Nusantara
+              </button>
+            </div>
+
+            <div className="mt-3 border-t border-slate-100 pt-2.5">
+              <div className="mb-1.5 font-semibold text-[#183153]">Legenda Peta</div>
+              <div className="grid grid-cols-2 gap-1.5 text-xs text-slate-600">
+                <MapLegendItems />
+              </div>
+            </div>
           </div>
         )}
+
+        {/* Mobile Zoom Stack (>= 44x44px tap targets) */}
+        <div className="flex flex-col overflow-hidden rounded-xl border border-slate-200 bg-white/95 shadow-[0_4px_14px_rgba(24,49,83,0.12)] backdrop-blur-md">
+          <button
+            type="button"
+            onClick={handleZoomIn}
+            aria-label="Perbesar peta"
+            className="flex h-11 w-11 items-center justify-center border-b border-slate-100 text-[#183153] active:bg-slate-100"
+          >
+            <Plus className="h-4 w-4" aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            onClick={handleZoomOut}
+            aria-label="Perkecil peta"
+            className="flex h-11 w-11 items-center justify-center text-[#183153] active:bg-slate-100"
+          >
+            <Minus className="h-4 w-4" aria-hidden="true" />
+          </button>
+        </div>
+      </div>
+
+      {/* Desktop Legend (Bottom-Right, >= 1024px) */}
+      <div
+        className={`pointer-events-none absolute bottom-8 z-20 hidden items-center gap-3 rounded-lg border border-slate-200/90 bg-white/95 px-3 py-1.5 text-xs font-medium text-slate-600 shadow-xs backdrop-blur-md transition-[right] duration-200 lg:flex ${toolbarRightClass}`}
+      >
+        <MapLegendItems />
       </div>
     </div>
   );

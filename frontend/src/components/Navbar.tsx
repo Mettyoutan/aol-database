@@ -8,9 +8,13 @@ import { useAuth } from '@/lib/authContext';
 
 interface NavbarProps {
   visualizerHref?: string;
+  routeBackHref?: string;
 }
 
-export default function Navbar({ visualizerHref = '/cargo-visualizer' }: NavbarProps) {
+export default function Navbar({
+  visualizerHref = '/cargo-visualizer',
+  routeBackHref = '/',
+}: NavbarProps) {
   const pathname = usePathname();
   const router = useRouter();
   const { user, backendMode, logout } = useAuth();
@@ -57,7 +61,7 @@ export default function Navbar({ visualizerHref = '/cargo-visualizer' }: NavbarP
       {/* Primary Workspace Navigation */}
       <nav aria-label="Navigasi utama" className="flex h-full shrink-0 items-center gap-0.5 sm:gap-2">
         <Link
-          href="/"
+          href={isVisualizerActive ? routeBackHref : '/'}
           className={`relative flex h-full items-center gap-1.5 whitespace-nowrap px-2 text-xs font-medium transition-colors sm:gap-2 sm:px-4 sm:text-sm ${
             isMapActive ? 'text-white' : 'text-[#b7c7d9] hover:text-white'
           }`}

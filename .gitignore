@@ -10,3 +10,5 @@ frontend/.env.local
 *.tsbuildinfo
 next-env.d.ts
 .DS_Store
+playwright-report/
+test-results/

@@ -560,6 +560,8 @@ function RouteDashboardInner() {
   const buildVisualizerHref = (rec: ShipmentRecord | null, specId?: string) => {
     if (!rec) return '/cargo-visualizer';
     const params = new URLSearchParams({
+      origin: rec.originUnlocode,
+      dest: rec.destinationCityRaw,
       record: rec.recordId,
       weight: String(effectiveWeightKg),
     });
