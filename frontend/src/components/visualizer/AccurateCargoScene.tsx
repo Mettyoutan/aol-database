@@ -740,7 +740,7 @@ export default function AccurateCargoScene({
           <div className="flex items-center gap-1.5 font-semibold">
             <span>{hoveredUnit.unit.item.name}</span>
             {hoveredUnit.unit.item.isCustom && (
-              <span className="rounded bg-white/15 px-1.5 py-0.5 text-[11px] font-medium text-[#e2e8f0]">
+              <span className="rounded bg-white/15 px-1.5 py-0.5 text-xs font-medium text-[#e2e8f0]">
                 Custom
               </span>
             )}

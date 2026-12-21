@@ -1,0 +1,18 @@
+#!/usr/bin/env sh
+set -eu
+
+staged_files="$(git diff --cached --name-only --diff-filter=ACMRD)"
+
+if [ -z "$staged_files" ]; then
+  exit 0
+fi
+
+if printf '%s\n' "$staged_files" | grep -q '^external/'; then
+  echo "pre-commit: blocked commit touching read-only directory 'external/' (see AGENTS.md)." >&2
+  printf '%s\n' "$staged_files" | grep '^external/' >&2
+  exit 1
+fi
+
+if printf '%s\n' "$staged_files" | grep -qE '^frontend/src/(app/cargo-visualizer|components/visualizer)/'; then
+  node frontend/scripts/check-stage2-rules.mjs
+fi

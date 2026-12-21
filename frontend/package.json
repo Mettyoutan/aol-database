@@ -7,7 +7,11 @@
     "build": "next build",
     "start": "next start -p 3000",
     "typecheck": "tsc --noEmit",
-    "test:e2e": "playwright test"
+    "test:unit": "tsx --test src/lib/cargoData.test.ts",
+    "check:stage2-ui": "node scripts/check-stage2-rules.mjs",
+    "check": "npm run typecheck && npm run test:unit && npm run check:stage2-ui",
+    "test:e2e": "playwright test",
+    "test:e2e:dev": "node -e \"process.env.PLAYWRIGHT_USE_DEV='1'; require('child_process').execSync('npx playwright test', { stdio: 'inherit' })\""
   },
   "dependencies": {
     "lucide-react": "^0.475.0",
@@ -25,6 +29,7 @@
     "@types/react-dom": "^19.0.4",
     "@types/three": "^0.174.0",
     "tailwindcss": "^4.0.14",
+    "tsx": "^4.23.16",
     "typescript": "^5.8.2"
   }
 }

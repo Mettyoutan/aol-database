@@ -451,7 +451,7 @@ function CargoVisualizerWorkspace({
                 </span>
               )}
               {activeEquipment.category === 'Air ULD' && (
-                <span className="rounded bg-[#fdf6e7] px-1.5 py-0.5 text-[10px] font-medium text-[#855206]">
+                <span className="rounded bg-[#fdf6e7] px-2 py-0.5 text-xs font-medium text-[#855206]">
                   DB tare/payload/dimensi ULD: Data tidak tersedia (visualisasi memakai standar IATA)
                 </span>
               )}
